@@ -78,3 +78,12 @@ Ocorrências: 1
 - Backup do que saiu: `diag/efficon_removido_0912.json`.
 
 **Atenção:** durante a operação o lançamento automático recriou os outros 10 químicos de Verão duas vezes (ids `mxgi8dd…`). Hoje há 10 `origemProg` repetidos em `compras_v2`. Nada foi feito com eles.
+
+## 5. Limpeza das duplicatas dos químicos de Verão (09/12/2026)
+
+- Apagadas 20 cópias criadas hoje (ids `mxgi8dd…`, 2 por produto) de Off Road, Heavy, Teburaz, Pontual, Looked, Brilhante, Paxeo, Terrador, Dotte e Parrudo. Total: R$ 760.660. Backup em `diag/duplicatas_removidas_0912.json`.
+- Mantidos os lançamentos originais de 25/10. A etiqueta `origemProg` deles foi trocada de `v3|Verão 25/26|…` para `v3|SAFRA 26/27|…`.
+- `compras_prog_lancadas`: acrescentada a versão "SAFRA 26/27" de cada marca "Verão 25/26" (29 → 36 marcas), para nenhum produto removido de propósito voltar.
+- Resultado: 114 compras, nenhuma repetida, R$ 7.136.900,09.
+
+**Causa:** o app tinha "Verão 25/26" como safra reserva no código. Num aparelho novo, o lançamento automático rodou antes de chegar a safra real do servidor. A etiqueta saiu errada e, quando a safra certa foi usada, tudo pareceu nunca ter sido lançado. As cópias em dobro vieram do automático rodando duas vezes antes de registrar a marca.
