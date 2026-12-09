@@ -337,7 +337,7 @@ function revendasDoFornecedor(str) {
 // Carimbo da versão publicada. Aparece ao lado do nome do app, pequeno. Serve pra saber, olhando
 // a tela, se o navegador já pegou a versão nova — sem isso qualquer "não mudou nada aqui" vira
 // adivinhação entre bug de verdade e página velha em cache. Atualizar a cada publicação.
-const VERSAO_APP = "09/12 · 1";
+const VERSAO_APP = "09/12 · 2";
 // O acento pode vir de dois jeitos: "é" numa letra só, ou "e" + acento separado (comum em texto
 // colado de PDF ou do celular). Na tela são idênticos, mas sem o normalize("NFD") o segundo
 // jeito não era reconhecido e o mesmo produto aparecia duas vezes ("Sulfato de Magnésio").
@@ -4681,21 +4681,29 @@ function App() {
   // categorias que já existem no destino ganham só os produtos que ainda não têm (por nome);
   // categorias novas são criadas. A área de cada produto importado é ajustada pra área da
   // cultura destino, e preco_compra/fornecedor_compra são zerados (ainda não comprado).
-  function importarProdutosDeCultura(origemNome) {
-    if (!origemNome || !data[origemNome] || origemNome===activeCulture) return;
+  // outraSafra=true: a cultura de origem está na OUTRA Programação (ex.: Milho do Verão
+  // copiado pro Milho Semente, que fica no Inverno).
+  function importarProdutosDeCultura(origemNome, outraSafra=false) {
+    const fonte = outraSafra ? (isVerao ? dataInverno : dataVerao) : data;
+    if (!origemNome || !fonte[origemNome] || (!outraSafra && origemNome===activeCulture)) return;
+    const origemCopia = completarListasProg({ x: fonte[origemNome] }).x;
     setData(d=>{
       const nd = JSON.parse(JSON.stringify(d));
-      const origem = d[origemNome];
+      const origem = outraSafra ? origemCopia : d[origemNome];
       const alvo = nd[activeCulture];
-      const areaAlvo = alvo.area;
+      // Cultura destino ainda sem área (ex.: Milho Semente nasce com 0 ha): mantém a área do
+      // produto de origem, senão tudo entraria com quantidade zero.
+      const areaAlvo = Number(alvo.area) > 0 ? alvo.area : null;
       (origem.categories||[]).forEach(catOrigem=>{
         let catAlvo = (alvo.categories||[]).find(c=>c.name===catOrigem.name);
         if (!catAlvo) { catAlvo = { name:catOrigem.name, products:[] }; alvo.categories.push(catAlvo); }
         if (!catAlvo.products) catAlvo.products = [];
-        const nomesExistentes = new Set(catAlvo.products.map(p=>p.produto.trim().toLowerCase()));
+        const nomeDe = p => String((p && p.produto) || "").trim().toLowerCase();
+        const nomesExistentes = new Set(catAlvo.products.map(nomeDe));
         (catOrigem.products||[]).forEach(p=>{
-          if (nomesExistentes.has(p.produto.trim().toLowerCase())) return;
-          catAlvo.products.push({ ...p, area:areaAlvo, preco_compra:null, fornecedor_compra:null });
+          if (!p || !nomeDe(p) || nomesExistentes.has(nomeDe(p))) return;
+          nomesExistentes.add(nomeDe(p));
+          catAlvo.products.push({ ...p, area: areaAlvo ?? p.area, preco_compra:null, fornecedor_compra:null });
         });
       });
       return nd;
@@ -11262,21 +11270,25 @@ function App() {
           MODAL: IMPORTAR PRODUTOS DE OUTRA CULTURA
       ══════════════════════════════════════════════════════ */}
       {showImportModal && (()=>{
-        const outras = Object.keys(data).filter(nome=>nome!==activeCulture);
+        const outraData = isVerao ? dataInverno : dataVerao;
+        const outras = [
+          ...Object.keys(data).filter(nome=>nome!==activeCulture).map(nome=>({ nome, c:data[nome], outraSafra:false })),
+          ...Object.keys(outraData||{}).map(nome=>({ nome, c:outraData[nome], outraSafra:true })),
+        ].filter(o => o.c && typeof o.c === "object");
         return (
           <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.5)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:1000}}>
             <div style={{background:"#fff",borderRadius:14,padding:"32px",width:440,boxShadow:"0 24px 80px rgba(0,0,0,0.3)"}}>
               <div style={{fontSize:20,fontWeight:800,color:"#1a3a1a",marginBottom:6}}>📥 Importar Produtos</div>
-              <div style={{fontSize:13,color:"#666",marginBottom:20}}>Escolha de qual cultura ({isVerao?"Verão":"Inverno"}) importar os produtos como base para <strong>{activeCulture}</strong>. Categorias e produtos que ainda não existem aqui são adicionados; o que já existe não é duplicado.</div>
+              <div style={{fontSize:13,color:"#666",marginBottom:20}}>Escolha de qual cultura (Verão ou Inverno) importar os produtos como base para <strong>{activeCulture}</strong>. Categorias e produtos que ainda não existem aqui são adicionados; o que já existe não é duplicado.</div>
               <div style={{display:"flex",flexDirection:"column",gap:8,maxHeight:320,overflowY:"auto",marginBottom:16}}>
-                {outras.map(nome=>{
-                  const c = data[nome];
-                  const nProdutos = (c.categories||[]).reduce((s,cat)=>s+(cat.products||[]).length,0);
+                {outras.map(({nome, c, outraSafra})=>{
+                  const cats = Array.isArray(c.categories) ? c.categories : Object.values(c.categories||{});
+                  const nProdutos = cats.reduce((s,cat)=>s+(Array.isArray(cat&&cat.products) ? cat.products : Object.values((cat&&cat.products)||{})).length,0);
                   return (
-                    <button key={nome} onClick={()=>importarProdutosDeCultura(nome)} disabled={!nProdutos}
+                    <button key={(outraSafra?"o:":"")+nome} data-importar-de={(outraSafra?(isVerao?"Inverno":"Verão"):(isVerao?"Verão":"Inverno"))+":"+nome} onClick={()=>importarProdutosDeCultura(nome, outraSafra)} disabled={!nProdutos}
                       style={{textAlign:"left",padding:"10px 14px",background:nProdutos?"#f5f5f5":"#fafafa",border:"1px solid #e0e0e0",borderRadius:8,cursor:nProdutos?"pointer":"not-allowed",opacity:nProdutos?1:0.5}}>
-                      <div style={{fontWeight:700,fontSize:14,color:"#1a3a1a"}}>{nome} {!c.ativo && <span style={{fontWeight:400,color:"#999"}}>(inativo)</span>}</div>
-                      <div style={{fontSize:12,color:"#888"}}>{(c.categories||[]).length} categorias · {nProdutos} produtos</div>
+                      <div style={{fontWeight:700,fontSize:14,color:"#1a3a1a"}}>{nome} <span style={{fontWeight:600,fontSize:11,color:outraSafra?"#e65100":"#2e7d32",background:outraSafra?"#fff3e0":"#e8f5e9",borderRadius:4,padding:"1px 6px",marginLeft:4}}>{outraSafra?(isVerao?"Inverno":"Verão"):(isVerao?"Verão":"Inverno")}</span> {!c.ativo && <span style={{fontWeight:400,color:"#999"}}>(inativo)</span>}</div>
+                      <div style={{fontSize:12,color:"#888"}}>{cats.length} categorias · {nProdutos} produtos</div>
                     </button>
                   );
                 })}
