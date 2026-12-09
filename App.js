@@ -337,7 +337,7 @@ function revendasDoFornecedor(str) {
 // Carimbo da versão publicada. Aparece ao lado do nome do app, pequeno. Serve pra saber, olhando
 // a tela, se o navegador já pegou a versão nova — sem isso qualquer "não mudou nada aqui" vira
 // adivinhação entre bug de verdade e página velha em cache. Atualizar a cada publicação.
-const VERSAO_APP = "09/12 · 6";
+const VERSAO_APP = "09/12 · 7";
 // O acento pode vir de dois jeitos: "é" numa letra só, ou "e" + acento separado (comum em texto
 // colado de PDF ou do celular). Na tela são idênticos, mas sem o normalize("NFD") o segundo
 // jeito não era reconhecido e o mesmo produto aparecia duas vezes ("Sulfato de Magnésio").
@@ -682,16 +682,25 @@ function extrairNomeAdubacao(texto) { return parseAdubacaoTexto(texto).nome; }
 // Quantidade de sementes (bags/sacos) a partir da população (sementes/metro) e área do lote.
 // Fórmula do usuário: sementes totais = população × 20000 × área; bag de soja = 5.000.000 sementes; saco de milho = 60.000 sementes.
 const SEMENTES_POR_UNIDADE = { bag: 5000000, saco: 60000 };
+// Sorgo e feijão têm a embalagem própria, independente da unidade escolhida na linha:
+// saco de sorgo = 500.000 sementes; bag de feijão = 3.500.000 sementes.
+function sementesPorUnidade(cultura, unidade) {
+  if (/sorgo/i.test(cultura||"")) return 500000;
+  if (/feij/i.test(cultura||"")) return 3500000;
+  return SEMENTES_POR_UNIDADE[unidade] || SEMENTES_POR_UNIDADE.saco;
+}
+function unidadePadraoSemente(cultura) {
+  return (cultura === "Soja" || /feij/i.test(cultura||"")) ? "bag" : "saco";
+}
 function calcQtdSementes(row) {
   const cultura = row.cultura || "";
-  const isSoja = cultura === "Soja";
-  const isMilho = cultura.startsWith("Milho");
-  if (!isSoja && !isMilho) return null; // fórmula só confirmada para Soja (bag) e Milho (saco)
+  const conhecida = cultura === "Soja" || cultura.startsWith("Milho") || /sorgo|feij/i.test(cultura);
+  if (!conhecida) return null; // fórmula confirmada para Soja (bag), Milho (saco), Sorgo (saco) e Feijão (bag)
   const pop = parseFloat(row.populacao)||0;
   const area = parseFloat(row.area)||0;
   if (!pop || !area) return 0;
-  const unidade = row.unidadeQtd || (isSoja ? "bag" : "saco");
-  const qtd = (pop * 20000 * area) / SEMENTES_POR_UNIDADE[unidade];
+  const unidade = row.unidadeQtd || unidadePadraoSemente(cultura);
+  const qtd = (pop * 20000 * area) / sementesPorUnidade(cultura, unidade);
   // +3% de margem de segurança em cima da quantidade já em sc/bag, pra não faltar semente.
   return qtd * 1.03;
 }
@@ -2676,7 +2685,7 @@ function PlanejamentoTable({data, setData, tipo, cultureColors, onGerarCotacao, 
     const COLS = colsExport.map(c => c[1]);
     const linha = row => colsExport.map(([field,,type]) => {
       if (type==="calc") { const q = calcQtdSementes(row); return q!=null ? q : ""; }
-      if (type==="unit") return row.unidadeQtd || (row.cultura==="Soja"?"bag":"saco");
+      if (type==="unit") return row.unidadeQtd || unidadePadraoSemente(row.cultura);
       return row[field] ?? "";
     });
     const titulo = `GC AGRO — PLANEJAMENTO DE CAMPO · ${isVerao?"SAFRA VERÃO":"SAFRINHA/INVERNO"}`;
@@ -2926,7 +2935,7 @@ function PlanejamentoTable({data, setData, tipo, cultureColors, onGerarCotacao, 
                             </div>
                           );})()
                         ) : type==="unit" ? (
-                          <select value={row.unidadeQtd||(row.cultura==="Soja"?"bag":"saco")} onChange={e=>upd(i,"unidadeQtd",e.target.value)}
+                          <select value={row.unidadeQtd||unidadePadraoSemente(row.cultura)} onChange={e=>upd(i,"unidadeQtd",e.target.value)}
                             style={{width:"100%",padding:"3px 5px",border:"1px solid #ddd",borderRadius:3,fontSize:11,textAlign:"center",textAlignLast:"center"}}>
                             <option value="bag">bag</option>
                             <option value="saco">saco</option>
@@ -5280,7 +5289,7 @@ function App() {
       const qtd = calcQtdSementes(row);
       if (!qtd || qtd<=0) return;
       const key = row.variedade.trim().toLowerCase();
-      const unidade = row.unidadeQtd || (row.cultura==="Soja" ? "bag" : "saco");
+      const unidade = row.unidadeQtd || unidadePadraoSemente(row.cultura);
       if (map[key]) { map[key].qtd_total += qtd; }
       else { map[key] = { nome:row.variedade.trim(), unidade, qtd_total:qtd, categoria:"Sementes", preco_ref:0, ingrediente_ativo:"" }; }
     });
