@@ -197,4 +197,4 @@ vendas.json é array (10 registros); compras_v2.json é array (127 registros)
 - "30/09/2026": 2
 
 ### Observação
-Há compras aparentemente duplicadas (mesmo produto/fornecedor/valor, ids diferentes): Off Road, Heavy, Teburaz, Pontual, Looked, Brilhante, Paxeo, Terrador, Dotte, Parrudo (ids mvocnu… e mxgek5…) e Efficon 36920 (mvvgvigg… e mxgek5iq…). Essas repetições somam 416.278,00 dentro do total de abril/2027 acima.
+Há compras aparentemente duplicadas (mesmo produto/fornecedor/valor, ids diferentes): Off Road, Heavy, Teburaz, Pontual, Looked, Brilhante, Paxeo, Terrador, Dotte, Parrudo (ids mvocnu… e mxgek5…) e Efficon 36920 (mvvgvigg… e mxgek5iq…). Essas repetições somam 417.250,00 dentro do total de abril/2027 acima.
