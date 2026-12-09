@@ -337,7 +337,7 @@ function revendasDoFornecedor(str) {
 // Carimbo da versão publicada. Aparece ao lado do nome do app, pequeno. Serve pra saber, olhando
 // a tela, se o navegador já pegou a versão nova — sem isso qualquer "não mudou nada aqui" vira
 // adivinhação entre bug de verdade e página velha em cache. Atualizar a cada publicação.
-const VERSAO_APP = "09/12 · 13";
+const VERSAO_APP = "09/12 · 15";
 // O acento pode vir de dois jeitos: "é" numa letra só, ou "e" + acento separado (comum em texto
 // colado de PDF ou do celular). Na tela são idênticos, mas sem o normalize("NFD") o segundo
 // jeito não era reconhecido e o mesmo produto aparecia duas vezes ("Sulfato de Magnésio").
@@ -4510,6 +4510,13 @@ function App() {
     }
     if (!desejados.length) return;
     const porOrigem = new Map(comprasRecords.filter(r=>r.origemProg).map(r=>[r.origemProg, r]));
+    // A chave de origem leva o nome da safra ("v3|Verão 25/26|Verão|dotte|L"). Quando a safra
+    // ativa troca de nome, a chave muda e o mesmo produto era lançado DE NOVO em Compras
+    // (aconteceu ao virar "SAFRA 26/27": 11 químicos em dobro). Por isso também casa pela chave
+    // sem a safra, dentro da mesma pasta de safra — e o lançamento antigo só troca de chave.
+    const semSafra = k => String(k||"").split("|").filter((_,i)=>i!==1).join("|");
+    const porOrigemSemSafra = new Map(comprasRecords.filter(r=>r.origemProg).map(r=>[semSafra(r.origemProg)+"#"+r.safra, r]));
+    const lancamentoAtual = d => porOrigem.get(d.origemProg) || porOrigemSemSafra.get(semSafra(d.origemProg)+"#"+d.safra);
     // Lançado uma vez, nunca mais é recriado: se o registro não está mais em Compras é porque
     // foi removido de propósito, e recriar em seguida deixava impossível apagar.
     const jaLancadas = new Set(comprasProgLancadas);
@@ -4532,12 +4539,12 @@ function App() {
       return (chavesPorPasta[d.safra + "|" + d.categoria] || [])
         .some(k => k === alvo || mesmoProdutoQuaseIgual(k, alvo) || nomeComecaComOOutro(k, alvo));
     };
-    const novos = desejados.filter(d => !porOrigem.has(d.origemProg) && !jaLancadas.has(d.origemProg)
+    const novos = desejados.filter(d => !lancamentoAtual(d) && !jaLancadas.has(d.origemProg)
       && !jaRegistrado(d));
     const mudados = desejados.filter(d => {
-      const atual = porOrigem.get(d.origemProg);
+      const atual = lancamentoAtual(d);
       if (!atual) return false;
-      return atual.produto!==d.produto || atual.categoria!==d.categoria || atual.unidade!==d.unidade
+      return atual.origemProg!==d.origemProg || atual.produto!==d.produto || atual.categoria!==d.categoria || atual.unidade!==d.unidade
         || atual.quantidade!==d.quantidade || atual.precoUnitario!==d.precoUnitario
         || atual.fornecedor!==d.fornecedor || atual.obs!==d.obs;
     });
@@ -4545,15 +4552,19 @@ function App() {
     // Lote grande (tipicamente a primeira vez, quando a Programação inteira já está preenchida)
     // ganha um ponto de retorno antes — um lançamento avulso não precisa, é fácil remover à mão.
     if (novos.length >= 5) salvarSnapshot(`Lançar ${novos.length} compra(s) da Programação`, { compras: comprasRecords });
-    const porOrigemMudado = new Map(mudados.map(d=>[d.origemProg, d]));
+    // Chaveado pelo id do lançamento que muda (a chave de origem dele pode ser a antiga).
+    const porIdMudado = new Map(mudados.map(d=>[lancamentoAtual(d).id, d]));
     setComprasRecords(rs => [
       ...rs.map(r => {
-        const d = r.origemProg && porOrigemMudado.get(r.origemProg);
+        const d = r.origemProg && porIdMudado.get(r.id);
         return d ? { ...r, ...d } : r;
       }),
       ...novos.map(d => ({ id:newId(), data:new Date().toLocaleDateString("pt-BR"), ...d })),
     ]);
-    if (novos.length) setComprasProgLancadas(ls => [...new Set([...ls, ...novos.map(d=>d.origemProg)])]);
+    // Lançamento que só trocou de chave (safra renomeada) também fica marcado como já lançado:
+    // apagado depois, não volta.
+    const chavesNovas = [...novos, ...mudados].map(d=>d.origemProg).filter(k => !jaLancadas.has(k));
+    if (chavesNovas.length) setComprasProgLancadas(ls => [...new Set([...ls, ...chavesNovas])]);
   }, [dataVerao, dataInverno, safraAtiva, comprasRecords, comprasProgLancadas]);
   useEffect(() => { saveLS(KEY_PLANEJAMENTO+"_verao", planVerao); }, [planVerao]);
   useEffect(() => { saveLS(KEY_PLANEJAMENTO+"_safrinha", planSafrinha); }, [planSafrinha]);
@@ -7813,6 +7824,48 @@ function App() {
               </table>
               </div>
             </div>
+
+            {/* Recebimentos mês a mês — todas as culturas, pela Dt. Pgto de cada venda */}
+            {(()=>{
+              const nv = x => typeof x === "number" ? x : parseNumBR(x);
+              const hoje = new Date(); const inicioHoje = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
+              const meses = {}; const semData = [];
+              vendasRecords.forEach(v => {
+                const val = nv(v.qtd) * nv(v.preco); if (!(val > 0)) return;
+                const p = parseDataFlexivel(v.dataPagamento);
+                if (!p) { semData.push(v); return; }
+                const k = `${p.y}-${String(p.m).padStart(2,"0")}`;
+                const m = meses[k] = meses[k] || { k, total:0, recebido:0, porCult:{} };
+                m.total += val; m.porCult[v.cultura||"—"] = (m.porCult[v.cultura||"—"]||0) + val;
+                if (new Date(p.y, p.m-1, p.d) < inicioHoje) m.recebido += val;
+              });
+              const lista = Object.values(meses).sort((a,b)=>a.k.localeCompare(b.k));
+              if (!lista.length) return null;
+              const cults = [...new Set(lista.flatMap(m=>Object.keys(m.porCult)))];
+              let acum = 0;
+              return (
+                <div data-recebimentos-mensais="1" style={{background:"#fff",borderRadius:10,marginTop:14,boxShadow:"0 1px 4px rgba(0,0,0,0.07)",overflow:"hidden"}}>
+                  <div style={{padding:"10px 14px",fontSize:13,fontWeight:800,color:"#2e7d32",borderBottom:"1px solid #eee"}}>💰 Recebimentos mês a mês <span style={{fontWeight:400,fontSize:11,color:"#888"}}>(todas as culturas, pela data de pagamento)</span></div>
+                  <div style={{overflowX:"auto"}}>
+                    <table style={{width:"100%",borderCollapse:"collapse",fontSize:12,fontVariantNumeric:"tabular-nums"}}>
+                      <thead><tr style={{background:"#f1f8e9"}}>
+                        {["Mês",...cults,"Total do mês","Acumulado"].map(h=><th key={h} style={{padding:"6px 10px",textAlign:h==="Mês"?"left":"right",fontSize:10,letterSpacing:1,textTransform:"uppercase",color:"#2e7d32",whiteSpace:"nowrap"}}>{h}</th>)}
+                      </tr></thead>
+                      <tbody>
+                        {lista.map((m,i)=>{ acum += m.total; const passou = m.recebido >= m.total - 0.005; return (
+                          <tr key={m.k} style={{background:i%2?"#fafafa":"#fff",color:passou?"#9e9e9e":"inherit"}}>
+                            <td style={{padding:"6px 10px",fontWeight:700,whiteSpace:"nowrap"}}>{rotuloVencimentoCompra(m.k)}{passou && <span style={{fontSize:10,marginLeft:6}}>✓ recebido</span>}</td>
+                            {cults.map(c=><td key={c} style={{padding:"6px 10px",textAlign:"right",whiteSpace:"nowrap"}}>{m.porCult[c] ? fmt(m.porCult[c]) : ""}</td>)}
+                            <td style={{padding:"6px 10px",textAlign:"right",fontWeight:800,color:passou?"#9e9e9e":"#2e7d32",whiteSpace:"nowrap"}}>{fmt(m.total)}</td>
+                            <td style={{padding:"6px 10px",textAlign:"right",whiteSpace:"nowrap"}}>{fmt(acum)}</td>
+                          </tr>); })}
+                      </tbody>
+                    </table>
+                  </div>
+                  {semData.length>0 && <div style={{padding:"8px 14px",fontSize:11,color:"#6d4c41",background:"#fff8e1"}}>⚠ {semData.length} venda(s) sem data de pagamento que dê pra ler ficaram de fora: {semData.map(v=>`${v.cultura||""} ${v.comprador||""}`).join(" · ")}.</div>}
+                </div>
+              );
+            })()}
           </div>
         );
       })()}
@@ -10416,6 +10469,34 @@ function App() {
                 <div data-vendas-sem-data="1" style={{background:"#fff8e1",border:"1px solid #ffe082",borderRadius:8,padding:"8px 12px",fontSize:12,color:"#6d4c41",marginBottom:12}}>
                   ⚠ {semData.length} venda(s) sem data de pagamento que dê pra ler — não entram no "a receber" dos meses:{" "}
                   {semData.slice(0,6).map(v=>`${v.cultura||""} ${v.comprador||""} (${(v.dataPagamento||"").trim()||"em branco"})`).join(" · ")}{semData.length>6?" …":""}. Corrija a Dt. Pgto em Vendas (ex.: 30/04/2027).
+                </div>
+              );
+            })()}
+            {comprasModoNav==="vencimento" && (()=>{
+              const meses = comprasVencimentosList.filter(v => /^\d{4}-\d{2}$/.test(v.chave));
+              if (!meses.length) return null;
+              let acum = 0;
+              return (
+                <div data-fluxo-caixa="1" style={{background:"#fff",borderRadius:10,marginBottom:14,boxShadow:"0 1px 4px rgba(0,0,0,0.08)",overflow:"hidden"}}>
+                  <div style={{padding:"10px 14px",fontSize:13,fontWeight:800,color:"#1a3a1a",borderBottom:"1px solid #eee"}}>📊 Fluxo de caixa mês a mês <span style={{fontWeight:400,fontSize:11,color:"#888"}}>(compras desta safra × vendas a receber)</span></div>
+                  <div style={{overflowX:"auto"}}>
+                    <table style={{width:"100%",borderCollapse:"collapse",fontSize:12,fontVariantNumeric:"tabular-nums"}}>
+                      <thead><tr style={{background:"#f5f5f5"}}>
+                        {["Mês","A pagar","Já pago","A receber (vendas)","Saldo do mês","Saldo acumulado"].map(h=><th key={h} style={{padding:"6px 10px",textAlign:h==="Mês"?"left":"right",fontSize:10,letterSpacing:1,textTransform:"uppercase",color:"#555",whiteSpace:"nowrap"}}>{h}</th>)}
+                      </tr></thead>
+                      <tbody>
+                        {meses.map((v,i)=>{ const saldo = v.receber - v.total; acum += saldo; return (
+                          <tr key={v.chave} onClick={()=>setComprasVencSel(v.chave)} style={{background:i%2?"#fafafa":"#fff",cursor:"pointer"}}>
+                            <td style={{padding:"6px 10px",fontWeight:700,whiteSpace:"nowrap"}}>{rotuloVencimentoCompra(v.chave)}</td>
+                            <td style={{padding:"6px 10px",textAlign:"right",color:"#c62828",fontWeight:v.aPagar?700:400,whiteSpace:"nowrap"}}>{v.aPagar ? fmt(v.aPagar) : ""}</td>
+                            <td style={{padding:"6px 10px",textAlign:"right",color:"#9e9e9e",whiteSpace:"nowrap"}}>{v.pago ? fmt(v.pago) : ""}</td>
+                            <td style={{padding:"6px 10px",textAlign:"right",color:"#2e7d32",fontWeight:v.receber?700:400,whiteSpace:"nowrap"}}>{v.receber ? fmt(v.receber) : ""}</td>
+                            <td style={{padding:"6px 10px",textAlign:"right",fontWeight:700,color:saldo>=0?"#2e7d32":"#c62828",whiteSpace:"nowrap"}}>{fmt(saldo)}</td>
+                            <td style={{padding:"6px 10px",textAlign:"right",fontWeight:700,color:acum>=0?"#2e7d32":"#c62828",whiteSpace:"nowrap"}}>{fmt(acum)}</td>
+                          </tr>); })}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               );
             })()}
