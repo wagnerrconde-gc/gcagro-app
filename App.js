@@ -337,7 +337,7 @@ function revendasDoFornecedor(str) {
 // Carimbo da versão publicada. Aparece ao lado do nome do app, pequeno. Serve pra saber, olhando
 // a tela, se o navegador já pegou a versão nova — sem isso qualquer "não mudou nada aqui" vira
 // adivinhação entre bug de verdade e página velha em cache. Atualizar a cada publicação.
-const VERSAO_APP = "09/12 · 3";
+const VERSAO_APP = "09/12 · 4";
 // O acento pode vir de dois jeitos: "é" numa letra só, ou "e" + acento separado (comum em texto
 // colado de PDF ou do celular). Na tela são idênticos, mas sem o normalize("NFD") o segundo
 // jeito não era reconhecido e o mesmo produto aparecia duas vezes ("Sulfato de Magnésio").
@@ -1789,7 +1789,7 @@ function acertarSafraDasCompras(compras, ativa, encerradas) {
 function chaveVencimentoCompra(r) {
   const d = parseDataBR(r && r.obs);
   if (d) return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}`;
-  return /vista|pago/i.test((r && r.obs) || "") ? "pago" : "sem";
+  return /vista|pago|bonif/i.test((r && r.obs) || "") ? "pago" : "sem";
 }
 // Situação de pagamento de uma compra: "pago" quando é à vista / já pago OU quando a data de
 // vencimento já passou (conta vencida é conta paga); "apagar" quando vence hoje ou depois;
@@ -1797,10 +1797,10 @@ function chaveVencimentoCompra(r) {
 function situacaoPagamentoCompra(r, hoje = new Date()) {
   const d = parseDataBR(r && r.obs);
   if (d) return d < new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate()) ? "pago" : "apagar";
-  return /vista|pago/i.test((r && r.obs) || "") ? "pago" : "sem";
+  return /vista|pago|bonif/i.test((r && r.obs) || "") ? "pago" : "sem";
 }
 function rotuloVencimentoCompra(k) {
-  if (k === "pago") return "À vista / já pago";
+  if (k === "pago") return "À vista / já pago / bonificação";
   if (k === "sem") return "Sem vencimento";
   const MESES = ["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
   return `${MESES[+k.slice(5) - 1]} ${k.slice(0, 4)}`;
@@ -3688,6 +3688,23 @@ function App() {
     setComprasRecords(rs => acertarSafraDasCompras(rs, safraAtiva, encerradas).lista);
     // eslint-disable-next-line
   }, [comprasRecords, safraAtiva, safrasArquivadas]);
+  // Vencimentos que o Wagner passou (09/12/2026) pra compras da safra atual que estavam sem:
+  // Arqueiro e Fipronil 800 pagam em 30/04/2027; o 702X veio de bonificação. Só preenche quando o
+  // vencimento está VAZIO — nunca troca um que já foi digitado — e volta a preencher se um
+  // "Relançar da Programação" refizer o lançamento sem vencimento.
+  useEffect(() => {
+    if (!safraAtiva) return;
+    const vencimentoFixo = r => {
+      if (!r || r.safra !== safraAtiva || String(r.obs||"").trim()) return null;
+      const nome = String(r.produto||"");
+      if (/arqueiro/i.test(nome) || /fipronil\s*800/i.test(nome)) return "30/04/2027";
+      if (/702\s*x\b/i.test(nome)) return "Bonificação";
+      return null;
+    };
+    if (!comprasRecords.some(vencimentoFixo)) return;
+    setComprasRecords(rs => rs.map(r => { const v = vencimentoFixo(r); return v ? { ...r, obs:v } : r; }));
+    // eslint-disable-next-line
+  }, [comprasRecords, safraAtiva]);
   const comprasComSafraErrada = useMemo(() => {
     const encerradas = new Set((safrasArquivadas||[]).map(a => a && a.nome).filter(Boolean));
     // Cópia de compra que já está na safra atual (mesmo produto, categoria, quantidade e valor)
@@ -3883,7 +3900,7 @@ function App() {
       const porMes = {};
       compras.forEach(r => {
         const d = parseDataBR(r.obs);
-        const k = d ? `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}` : /vista|pago/i.test(r.obs||"") ? "0000-pago" : "9999-sem";
+        const k = d ? `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}` : /vista|pago|bonif/i.test(r.obs||"") ? "0000-pago" : "9999-sem";
         porMes[k] = porMes[k] || { n:0, v:0 }; porMes[k].n++; porMes[k].v += num(r.valorTotal);
       });
       const MESES = ["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"];
@@ -5728,6 +5745,10 @@ function App() {
   // ── Totais ──
   const catTotals = useMemo(()=>(culture.categories||[]).map(cat=>(cat.products||[]).reduce((s,p)=>s+calcProdTotal(p,cat,culture),0)),[culture]);
   const insumoTotal = catTotals.reduce((a,b)=>a+b,0);
+  // Cabeçalho: Insumos (sementes, TS, kit sulco, herbicidas, foliares, fungicidas, inseticidas,
+  // óleos/adjuvantes) separado da Adubação.
+  const adubacaoTotal = (culture.categories||[]).reduce((s,cat,i)=>/^aduba/i.test(String(cat&&cat.name||"").trim()) ? s+(catTotals[i]||0) : s, 0);
+  const insumoSemAdubTotal = insumoTotal - adubacaoTotal;
   const opTotal = Object.values(culture.op_costs||{}).reduce((a,b)=>a+b,0);
   const totalHa = culture.area>0 ? insumoTotal/culture.area + opTotal : 0;
 
@@ -7078,7 +7099,8 @@ function App() {
                 : <div style={{fontSize:18,fontWeight:700,color:colors.bg,cursor:"pointer"}} onClick={()=>setEditingKgSemente(true)} title="Usado no cálculo de quantidade do Tratamento de Sementes (TS)">{fmtN(culture.kgSemente||0)} ✏</div>
               }
             </div>
-            <div style={{borderLeft:"1px solid #eee",paddingLeft:16}}><div style={{fontSize:11,color:"#888"}}>Insumos/ha</div><div style={{fontSize:16,fontWeight:700,color:colors.bg}}>{fmt(culture.area>0?insumoTotal/culture.area:0)}</div></div>
+            <div data-cab-insumos="1" style={{borderLeft:"1px solid #eee",paddingLeft:16}}><div style={{fontSize:11,color:"#888"}} title="Sementes, TS, kit sulco, herbicidas, foliares, fungicidas, inseticidas e óleos/adjuvantes — sem a adubação">Insumos/ha</div><div style={{fontSize:16,fontWeight:700,color:colors.bg}}>{fmt(culture.area>0?insumoSemAdubTotal/culture.area:0)}</div></div>
+            <div data-cab-adubacao="1" style={{borderLeft:"1px solid #eee",paddingLeft:16}}><div style={{fontSize:11,color:"#888"}}>Adubação/ha</div><div style={{fontSize:16,fontWeight:700,color:colors.bg}}>{fmt(culture.area>0?adubacaoTotal/culture.area:0)}</div></div>
             <div style={{borderLeft:"1px solid #eee",paddingLeft:16}}><div style={{fontSize:11,color:"#888"}}>Custo total/ha</div><div style={{fontSize:16,fontWeight:700,color:colors.bg}}>{fmt(totalHa)}</div></div>
             <div style={{marginLeft:"auto",display:"flex",gap:8}}>
               <button onClick={preencherIngredientesAtivos} title="Preenche o Ingrediente Ativo dos produtos que estão sem, consultando o catálogo do Agrofit e o estoque. Só preenche quando tem certeza do nome; não mexe no que já está preenchido."
