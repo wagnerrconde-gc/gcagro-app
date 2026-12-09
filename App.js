@@ -337,7 +337,7 @@ function revendasDoFornecedor(str) {
 // Carimbo da versão publicada. Aparece ao lado do nome do app, pequeno. Serve pra saber, olhando
 // a tela, se o navegador já pegou a versão nova — sem isso qualquer "não mudou nada aqui" vira
 // adivinhação entre bug de verdade e página velha em cache. Atualizar a cada publicação.
-const VERSAO_APP = "09/12 · 15";
+const VERSAO_APP = "09/12 · 17";
 // O acento pode vir de dois jeitos: "é" numa letra só, ou "e" + acento separado (comum em texto
 // colado de PDF ou do celular). Na tela são idênticos, mas sem o normalize("NFD") o segundo
 // jeito não era reconhecido e o mesmo produto aparecia duas vezes ("Sulfato de Magnésio").
@@ -3444,7 +3444,7 @@ const xlsBordas = () => ({ top:xlsBorda, bottom:xlsBorda, left:xlsBorda, right:x
 // ─────────────────────────────────────────────────────────────────────────────
 function App() {
   // ── Safras ──
-  const [safraAtiva, setSafraAtiva] = useState(() => loadLS(KEY_SAFRAS+"_ativa", "Verão 25/26"));
+  const [safraAtiva, setSafraAtiva] = useState(() => loadLS(KEY_SAFRAS+"_ativa", ""));   // sem reserva inventada: o nome certo vem do servidor
   const [safrasArquivadas, setSafrasArquivadas] = useState(() => loadLS(KEY_SAFRAS+"_arquivo", []));
 
   // ── Programação ──
@@ -4464,6 +4464,33 @@ function App() {
   useEffect(() => { saveLS(KEY_SAFRAS+"_arquivo", safrasArquivadas); }, [safrasArquivadas]);
   useEffect(() => { saveLS(KEY_COMPRAS, comprasRecords); }, [comprasRecords]);
   useEffect(() => { saveLS(KEY_COMPRAS_PROG, comprasProgLancadas); }, [comprasProgLancadas]);
+  // O lançamento automático da Programação só pode rodar depois que o servidor respondeu com a
+  // safra ativa, as compras, as marcas de "já lançada" e as duas Programações. Antes disso o
+  // aparelho usa o que tem guardado — e num navegador novo isso é o valor de reserva: a safra
+  // vinha como "Verão 25/26" (nome que nunca existiu) e as compras vazias. Foi assim que os
+  // químicos de Verão foram lançados em 25/10 com a chave "Verão 25/26" e, depois, em dobro.
+  // Estes ouvintes são registrados depois dos do useFirebaseSync dos mesmos caminhos, então
+  // quando a marca liga o valor do servidor já foi entregue junto (mesmo lote de render).
+  const [servidorProntoLancar, setServidorProntoLancar] = useState(!fbDb);
+  useEffect(() => {
+    if (!fbDb) return;
+    const caminhos = ["gcagro/safras/ativa", PATH_COMPRAS, "gcagro/compras_prog_lancadas", "gcagro/prog/verao", "gcagro/prog/inverno"];
+    const vistos = new Set();
+    const ouvintes = caminhos.map(p => {
+      const ref = fbDb.ref(p);
+      const cb = ref.on("value", () => {
+        vistos.add(p);
+        if (vistos.size === caminhos.length) setServidorProntoLancar(true);
+      }, () => {});
+      return () => ref.off("value", cb);
+    });
+    return () => ouvintes.forEach(f => f());
+  }, []);
+  // Chaves que ESTE aparelho já lançou nesta sessão. A marca em comprasProgLancadas é estado do
+  // React e só vale no próximo render; se o efeito rodasse de novo antes disso (atualização do
+  // servidor chegando no meio), o mesmo produto saía duas vezes — foi o que criou as cópias
+  // duplas de 09/12 com milissegundos de diferença. Este registro vale na hora.
+  const lancadasNestaSessao = useRef(new Set());
   // Migração: a pasta "Sementes" de Compras era única (não separada por temporada); agora
   // vira "Sementes Verão"/"Sementes Inverno", igual Adubação/Químicos já são — pra não misturar
   // uma cultura com o mesmo nome nas duas programações (ex: Milho). Lançamentos antigos (categoria
@@ -4480,6 +4507,7 @@ function App() {
   // da Programação, o lançamento fica em Compras pra ser removido à mão, porque apagar registro
   // financeiro sozinho é perigoso demais.
   useEffect(() => {
+    if (!servidorProntoLancar || !safraAtiva) return;
     // Chave antiga com acento "separado" (e + ´): desde que normalizarNome passou a tirar esse
     // acento, a chave nova do mesmo produto sai sem ele. Atualiza as chaves guardadas antes de
     // comparar, senão o automático acharia que é produto novo e lançaria a compra de novo.
@@ -4540,7 +4568,8 @@ function App() {
         .some(k => k === alvo || mesmoProdutoQuaseIgual(k, alvo) || nomeComecaComOOutro(k, alvo));
     };
     const novos = desejados.filter(d => !lancamentoAtual(d) && !jaLancadas.has(d.origemProg)
-      && !jaRegistrado(d));
+      && !lancadasNestaSessao.current.has(d.origemProg) && !jaRegistrado(d));
+    novos.forEach(d => lancadasNestaSessao.current.add(d.origemProg));
     const mudados = desejados.filter(d => {
       const atual = lancamentoAtual(d);
       if (!atual) return false;
@@ -4565,7 +4594,7 @@ function App() {
     // apagado depois, não volta.
     const chavesNovas = [...novos, ...mudados].map(d=>d.origemProg).filter(k => !jaLancadas.has(k));
     if (chavesNovas.length) setComprasProgLancadas(ls => [...new Set([...ls, ...chavesNovas])]);
-  }, [dataVerao, dataInverno, safraAtiva, comprasRecords, comprasProgLancadas]);
+  }, [dataVerao, dataInverno, safraAtiva, comprasRecords, comprasProgLancadas, servidorProntoLancar]);
   useEffect(() => { saveLS(KEY_PLANEJAMENTO+"_verao", planVerao); }, [planVerao]);
   useEffect(() => { saveLS(KEY_PLANEJAMENTO+"_safrinha", planSafrinha); }, [planSafrinha]);
   useEffect(() => { saveLS(KEY_PLANEJAMENTO+"_obs_verao", planObsVerao); }, [planObsVerao]);
