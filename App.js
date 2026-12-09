@@ -337,7 +337,7 @@ function revendasDoFornecedor(str) {
 // Carimbo da versão publicada. Aparece ao lado do nome do app, pequeno. Serve pra saber, olhando
 // a tela, se o navegador já pegou a versão nova — sem isso qualquer "não mudou nada aqui" vira
 // adivinhação entre bug de verdade e página velha em cache. Atualizar a cada publicação.
-const VERSAO_APP = "09/12 · 5";
+const VERSAO_APP = "09/12 · 6";
 // O acento pode vir de dois jeitos: "é" numa letra só, ou "e" + acento separado (comum em texto
 // colado de PDF ou do celular). Na tela são idênticos, mas sem o normalize("NFD") o segundo
 // jeito não era reconhecido e o mesmo produto aparecia duas vezes ("Sulfato de Magnésio").
@@ -3704,8 +3704,24 @@ function App() {
       if (/702\s*x/i.test(nome)) return "Bonificação";
       return null;
     };
-    if (!comprasRecords.some(vencimentoFixo)) return;
-    setComprasRecords(rs => rs.map(r => { const v = vencimentoFixo(r); return v ? { ...r, obs:v } : r; }));
+    // Arqueiro foi comprado na Protec e o Fipronil na Terrena: preenche a revenda só quando está
+    // vazia, com a mesma grafia que as outras compras dessa revenda já usam (pra cair no mesmo
+    // cartão em "Por revenda").
+    const revendasUsadas = comprasRecords.flatMap(r => revendasDoFornecedor(r && r.fornecedor));
+    const grafia = (padrao, nome) => revendasUsadas.find(f => padrao.test(f)) || nome;
+    const fornecedorFixo = r => {
+      if (!r || r.origemProg || String(r.fornecedor||"").trim()) return null;
+      if (!(r.safra === safraAtiva || /26\s*\/\s*27/.test(String(r.safra||"")))) return null;
+      const nome = String(r.produto||"");
+      if (/arqueiro/i.test(nome)) return grafia(/^protec$/i, "Protec");
+      if (/fipronil/i.test(nome)) return grafia(/^terrena$/i, "Terrena");
+      return null;
+    };
+    if (!comprasRecords.some(r => vencimentoFixo(r) || fornecedorFixo(r))) return;
+    setComprasRecords(rs => rs.map(r => {
+      const v = vencimentoFixo(r), f = fornecedorFixo(r);
+      return (v || f) ? { ...r, ...(v ? { obs:v } : {}), ...(f ? { fornecedor:f } : {}) } : r;
+    }));
     // eslint-disable-next-line
   }, [comprasRecords, safraAtiva]);
   const comprasComSafraErrada = useMemo(() => {
