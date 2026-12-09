@@ -337,7 +337,7 @@ function revendasDoFornecedor(str) {
 // Carimbo da versão publicada. Aparece ao lado do nome do app, pequeno. Serve pra saber, olhando
 // a tela, se o navegador já pegou a versão nova — sem isso qualquer "não mudou nada aqui" vira
 // adivinhação entre bug de verdade e página velha em cache. Atualizar a cada publicação.
-const VERSAO_APP = "09/12 · 11";
+const VERSAO_APP = "09/12 · 12";
 // O acento pode vir de dois jeitos: "é" numa letra só, ou "e" + acento separado (comum em texto
 // colado de PDF ou do celular). Na tela são idênticos, mas sem o normalize("NFD") o segundo
 // jeito não era reconhecido e o mesmo produto aparecia duas vezes ("Sulfato de Magnésio").
@@ -5925,7 +5925,10 @@ function App() {
     vendasRecords.forEach(v => {
       const p = parseDataFlexivel(v.dataPagamento); if (!p) return;
       const k = `${p.y}-${String(p.m).padStart(2,"0")}`;
-      if (map[k]) { map[k].receber += numV(v.qtd)*numV(v.preco); (map[k].vendas = map[k].vendas || []).push(v); }
+      // Mês só com venda (sem compra vencendo) também ganha cartão — senão a venda sumia: era o
+      // caso da soja de março, do milho de fevereiro e do sorgo de agosto/setembro.
+      map[k] = map[k] || { chave:k, total:0, count:0, receber:0, pago:0, aPagar:0 };
+      map[k].receber += numV(v.qtd)*numV(v.preco); (map[k].vendas = map[k].vendas || []).push(v);
     });
     const ordem = k => k==="pago" ? "0000" : k==="sem" ? "9999" : k;
     return Object.values(map).sort((a,b)=>ordem(a.chave).localeCompare(ordem(b.chave)));
@@ -10406,7 +10409,7 @@ function App() {
                       style={{background:"#fff",borderRadius:10,padding:"16px",boxShadow:"0 1px 4px rgba(0,0,0,0.08)",cursor:"pointer"}}>
                       <div style={{fontSize:24}}>📅</div>
                       <div style={{fontWeight:700,fontSize:13,marginTop:6,color:"#1a3a1a"}}>{rotuloVencimentoCompra(v.chave)}</div>
-                      <div style={{fontSize:11,color:"#888",marginTop:4}}>{v.count} lançamento{v.count===1?"":"s"}</div>
+                      <div style={{fontSize:11,color:"#888",marginTop:4}}>{v.count ? `${v.count} lançamento${v.count===1?"":"s"}` : "Só vendas, sem compra vencendo"}</div>
                       {v.aPagar>0 && <div style={{fontSize:13,fontWeight:800,color:"#c62828",marginTop:2}}>A pagar: {fmt(v.aPagar)}</div>}
                       {v.pago>0 && <div style={{fontSize:v.aPagar>0?11:13,fontWeight:v.aPagar>0?700:800,color:"#757575",marginTop:2}}>✓ Pago: {fmt(v.pago)}</div>}
                       {v.chave==="sem" && <div style={{fontSize:13,fontWeight:800,color:"#8d6e63",marginTop:2}}>{fmt(v.total)}</div>}
