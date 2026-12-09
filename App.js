@@ -337,7 +337,7 @@ function revendasDoFornecedor(str) {
 // Carimbo da versão publicada. Aparece ao lado do nome do app, pequeno. Serve pra saber, olhando
 // a tela, se o navegador já pegou a versão nova — sem isso qualquer "não mudou nada aqui" vira
 // adivinhação entre bug de verdade e página velha em cache. Atualizar a cada publicação.
-const VERSAO_APP = "09/12 · 7";
+const VERSAO_APP = "09/12 · 8";
 // O acento pode vir de dois jeitos: "é" numa letra só, ou "e" + acento separado (comum em texto
 // colado de PDF ou do celular). Na tela são idênticos, mas sem o normalize("NFD") o segundo
 // jeito não era reconhecido e o mesmo produto aparecia duas vezes ("Sulfato de Magnésio").
@@ -703,6 +703,20 @@ function calcQtdSementes(row) {
   const qtd = (pop * 20000 * area) / sementesPorUnidade(cultura, unidade);
   // +3% de margem de segurança em cima da quantidade já em sc/bag, pra não faltar semente.
   return qtd * 1.03;
+}
+// Feijão vem em bag (3.500.000 sementes) ou em saco (140.000 sementes): em vez de "7,1 bags",
+// mostra bags inteiros + sacos pra completar (arredondando os sacos pra cima). Usa a mesma
+// quantidade de calcQtdSementes, já com os 3% de margem.
+function feijaoBagsESacos(row) {
+  if (!/feij/i.test((row && row.cultura) || "")) return null;
+  const q = calcQtdSementes(row);
+  if (!(q > 0)) return null;
+  const sementes = q * 3500000;
+  let bags = Math.floor(sementes / 3500000 + 1e-9);
+  let sacos = Math.ceil((sementes - bags * 3500000) / 140000 - 1e-9);
+  if (sacos * 140000 >= 3500000) { bags += 1; sacos = 0; }
+  const tBags = bags ? `${bags} bag${bags===1?"":"s"}` : "", tSacos = sacos ? `${sacos} saco${sacos===1?"":"s"}` : "";
+  return { bags, sacos, texto: [tBags, tSacos].filter(Boolean).join(" + ") };
 }
 function calcCultureTotals(culture) {
   const insumos = (culture.categories||[]).reduce((s,cat)=>s+(cat.products||[]).reduce((ss,p)=>ss+calcProdTotal(p,cat,culture),0),0);
@@ -2932,6 +2946,7 @@ function PlanejamentoTable({data, setData, tipo, cultureColors, onGerarCotacao, 
                           (()=>{ const qtd=calcQtdSementes(row); return (
                             <div style={{padding:"3px 5px",textAlign:dataAlign||"center",fontWeight:qtd!=null?700:400,color:qtd!=null?cc.bg:"#bbb",minWidth:width||70}} title={qtd!=null?"Calculado: População × 20000 × Área ÷ sementes por unidade, +3% de margem em cima da quantidade em sc/bag":"Fórmula disponível apenas para Soja e Milho"}>
                               {qtd!=null?fmtN(qtd,1):"—"}
+                              {(()=>{ const fs = feijaoBagsESacos(row); return fs && <div data-feijao-bags="1" style={{fontSize:10,fontWeight:700,color:"#6d4c41",whiteSpace:"nowrap"}} title="Bag = 3.500.000 sementes · saco = 140.000 sementes">{fs.texto}</div>; })()}
                             </div>
                           );})()
                         ) : type==="unit" ? (
