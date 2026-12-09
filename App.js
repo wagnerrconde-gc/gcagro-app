@@ -337,7 +337,7 @@ function revendasDoFornecedor(str) {
 // Carimbo da versão publicada. Aparece ao lado do nome do app, pequeno. Serve pra saber, olhando
 // a tela, se o navegador já pegou a versão nova — sem isso qualquer "não mudou nada aqui" vira
 // adivinhação entre bug de verdade e página velha em cache. Atualizar a cada publicação.
-const VERSAO_APP = "09/12 · 8";
+const VERSAO_APP = "09/12 · 9";
 // O acento pode vir de dois jeitos: "é" numa letra só, ou "e" + acento separado (comum em texto
 // colado de PDF ou do celular). Na tela são idênticos, mas sem o normalize("NFD") o segundo
 // jeito não era reconhecido e o mesmo produto aparecia duas vezes ("Sulfato de Magnésio").
@@ -591,13 +591,21 @@ function parseNumBR(v) {
 }
 
 // Aceita "dd/mm/aaaa" (padrão do app) e "aaaa-mm-dd" (ISO), pra gerar o lembrete de calendário.
+// Aceita a data escrita de vários jeitos, porque é digitada à mão: "30/04/2027", "30/4/27",
+// "30.04.2027", "30-04-2027", "30 / 04 / 2027", "2027-04-30", com texto em volta
+// ("30/04/2027 (2ª parcela)"), e mês por extenso: "30 de abril de 2027", "abr/2027", "abril 27".
+const MESES_ABREV_PT = ["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"];
 function parseDataFlexivel(str) {
   if (!str) return null;
-  const s = String(str).trim();
-  let m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
-  if (m) { let [,d,mo,y] = m; if (y.length===2) y = "20"+y; return { y:+y, m:+mo, d:+d }; }
-  m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
-  if (m) { const [,y,mo,d] = m; return { y:+y, m:+mo, d:+d }; }
+  const s = String(str).trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const ok = (y, mo, d) => { y = String(y); if (y.length===2) y = "20"+y; y=+y; mo=+mo; d=+d;
+    return (mo>=1 && mo<=12 && d>=1 && d<=31 && y>=2000 && y<=2100) ? { y, m:mo, d } : null; };
+  let m = s.match(/(?:^|[^\d])(\d{4})-(\d{1,2})-(\d{1,2})(?![\d])/);
+  if (m) { const r = ok(m[1], m[2], m[3]); if (r) return r; }
+  m = s.match(/(?:^|[^\d])(\d{1,2})\s*[\/.\-]\s*(\d{1,2})\s*[\/.\-]\s*(\d{4}|\d{2})(?![\d])/);
+  if (m) { const r = ok(m[3], m[2], m[1]); if (r) return r; }
+  m = s.match(/(?:(\d{1,2})\s*(?:de\s*)?)?(jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)[a-z]*\.?\s*(?:de\s*|\/|-)?\s*(\d{4}|\d{2})(?![\d])/);
+  if (m) { const r = ok(m[3], MESES_ABREV_PT.indexOf(m[2])+1, m[1]||1); if (r) return r; }
   return null;
 }
 function pad2(n) { return String(n).padStart(2,"0"); }
@@ -5882,10 +5890,11 @@ function App() {
       if (sit === "pago") map[k].pago += r.valorTotal||0;
       else if (sit === "apagar") map[k].aPagar += r.valorTotal||0;
     });
+    const numV = x => typeof x === "number" ? x : parseNumBR(x);
     vendasRecords.forEach(v => {
       const p = parseDataFlexivel(v.dataPagamento); if (!p) return;
       const k = `${p.y}-${String(p.m).padStart(2,"0")}`;
-      if (map[k]) map[k].receber += (v.qtd||0)*(v.preco||0);
+      if (map[k]) { map[k].receber += numV(v.qtd)*numV(v.preco); (map[k].vendas = map[k].vendas || []).push(v); }
     });
     const ordem = k => k==="pago" ? "0000" : k==="sem" ? "9999" : k;
     return Object.values(map).sort((a,b)=>ordem(a.chave).localeCompare(ordem(b.chave)));
@@ -10344,6 +10353,16 @@ function App() {
                   background:comprasModoNav==="vencimento"?"#00695c":"#e0f2f1",color:comprasModoNav==="vencimento"?"#fff":"#00695c"}}>📅 Por vencimento</button>
             </div>
 
+            {comprasModoNav==="vencimento" && (()=>{
+              const semData = vendasRecords.filter(v => (Number(v.qtd)||parseNumBR(v.qtd)) > 0 && !parseDataFlexivel(v.dataPagamento));
+              if (!semData.length) return null;
+              return (
+                <div data-vendas-sem-data="1" style={{background:"#fff8e1",border:"1px solid #ffe082",borderRadius:8,padding:"8px 12px",fontSize:12,color:"#6d4c41",marginBottom:12}}>
+                  ⚠ {semData.length} venda(s) sem data de pagamento que dê pra ler — não entram no "a receber" dos meses:{" "}
+                  {semData.slice(0,6).map(v=>`${v.cultura||""} ${v.comprador||""} (${(v.dataPagamento||"").trim()||"em branco"})`).join(" · ")}{semData.length>6?" …":""}. Corrija a Dt. Pgto em Vendas (ex.: 30/04/2027).
+                </div>
+              );
+            })()}
             {comprasModoNav==="vencimento" && (
               comprasVencimentosList.length===0 ? (
                 <div style={{background:"#fff",borderRadius:10,padding:"24px",textAlign:"center",color:"#999",fontSize:12,boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>Nenhuma compra nesta safra ainda.</div>
@@ -10530,6 +10549,24 @@ function App() {
                     {g.pago>0 && <b style={{color:"#757575",marginRight:8}}>✓ Pago: {fmt(g.pago)}</b>}
                     {comprasVencSel==="sem" && <b style={{color:"#8d6e63"}}>Total: {fmt(g.total)}</b>}
                     {g.receber>0 && <> · <b style={{color:"#2e7d32"}}>A receber de vendas no mês: {fmt(g.receber)}</b> · <b style={{color:g.receber-g.total>=0?"#2e7d32":"#c62828"}}>Saldo: {fmt(g.receber-g.total)}</b></>}
+                    {(g.vendas||[]).length>0 && (
+                      <div data-vendas-do-mes="1" style={{marginTop:8,background:"#f1f8e9",borderRadius:8,padding:"8px 12px",overflowX:"auto"}}>
+                        <div style={{fontSize:11,fontWeight:700,color:"#2e7d32",marginBottom:4}}>Vendas que entram no mês ({g.vendas.length})</div>
+                        <table style={{borderCollapse:"collapse",fontSize:11,width:"100%"}}><tbody>
+                          {[...g.vendas].sort((a,b)=>{ const pa=parseDataFlexivel(a.dataPagamento), pb=parseDataFlexivel(b.dataPagamento); return (pa?pa.d:0)-(pb?pb.d:0); }).map(v=>{
+                            const nv = x => typeof x === "number" ? x : parseNumBR(x);
+                            return (
+                            <tr key={v.id}>
+                              <td style={{padding:"2px 8px 2px 0",whiteSpace:"nowrap"}}>{v.dataPagamento}</td>
+                              <td style={{padding:"2px 8px",fontWeight:600}}>{v.cultura}</td>
+                              <td style={{padding:"2px 8px"}}>{v.comprador}</td>
+                              <td style={{padding:"2px 8px",textAlign:"right",whiteSpace:"nowrap"}}>{fmtN(nv(v.qtd),0)} {v.unidade||""} × {fmt(nv(v.preco))}</td>
+                              <td style={{padding:"2px 0 2px 8px",textAlign:"right",fontWeight:700,whiteSpace:"nowrap"}}>{fmt(nv(v.qtd)*nv(v.preco))}</td>
+                            </tr>);
+                          })}
+                        </tbody></table>
+                      </div>
+                    )}
                   </div>
                 );
               })() :
