@@ -337,7 +337,7 @@ function revendasDoFornecedor(str) {
 // Carimbo da versão publicada. Aparece ao lado do nome do app, pequeno. Serve pra saber, olhando
 // a tela, se o navegador já pegou a versão nova — sem isso qualquer "não mudou nada aqui" vira
 // adivinhação entre bug de verdade e página velha em cache. Atualizar a cada publicação.
-const VERSAO_APP = "09/12 · 12";
+const VERSAO_APP = "09/12 · 13";
 // O acento pode vir de dois jeitos: "é" numa letra só, ou "e" + acento separado (comum em texto
 // colado de PDF ou do celular). Na tela são idênticos, mas sem o normalize("NFD") o segundo
 // jeito não era reconhecido e o mesmo produto aparecia duas vezes ("Sulfato de Magnésio").
@@ -3735,6 +3735,28 @@ function App() {
     setComprasRecords(rs => acertarSafraDasCompras(rs, safraAtiva, encerradas).lista);
     // eslint-disable-next-line
   }, [comprasRecords, safraAtiva, safrasArquivadas]);
+  // Limpeza pedida em 09/12/2026: Efficon (Terrena) foi cancelado — saem os 3 lançamentos — e
+  // 10 compras de abril/2027 estavam lançadas em dobro (Off Road, Heavy, Teburaz, Pontual,
+  // Looked, Brilhante, Paxeo, Terrador, Dotte, Parrudo): sai a cópia, fica o lançamento original.
+  // Por id, pra não pegar nada além disso. Guarda um ponto de retorno antes (uma vez por aparelho).
+  useEffect(() => {
+    const IDS = new Set([
+      "mvohvm75ii8rp1","mvvgviggox2c8u","mxgek5iqcu4iwp",   // Efficon (cancelado)
+      "mxgek5ins98pgu","mxgek5iqyhh9hi","mxgek5iqhdlrav","mxgek5iqmfezv8","mxgek5iqp4rsak",
+      "mxgek5iqzjj226","mxgek5iqnvv1rb","mxgek5iqrfvyk6","mxgek5iqqvfqfa","mxgek5jljr8v6o",   // cópias
+    ]);
+    const sair = comprasRecords.filter(r => r && IDS.has(r.id));
+    if (!sair.length) return;
+    try {
+      if (!localStorage.getItem("gcagro_limpeza_compras_0912")) {
+        salvarSnapshot(`Antes de tirar o Efficon cancelado e as compras repetidas (${sair.length} lançamento(s))`, { compras: comprasRecords });
+        localStorage.setItem("gcagro_limpeza_compras_0912", "1");
+      }
+    } catch(e) {}
+    liberarApagarCompras();
+    setComprasRecords(rs => rs.filter(r => !(r && IDS.has(r.id))));
+    // eslint-disable-next-line
+  }, [comprasRecords]);
   // Vencimentos que o Wagner passou (09/12/2026) pra compras da safra atual que estavam sem:
   // Arqueiro e Fipronil 800 pagam em 30/04/2027; o 702X veio de bonificação. Só preenche quando o
   // vencimento está VAZIO — nunca troca um que já foi digitado — e volta a preencher se um
