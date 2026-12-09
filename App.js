@@ -337,7 +337,7 @@ function revendasDoFornecedor(str) {
 // Carimbo da versão publicada. Aparece ao lado do nome do app, pequeno. Serve pra saber, olhando
 // a tela, se o navegador já pegou a versão nova — sem isso qualquer "não mudou nada aqui" vira
 // adivinhação entre bug de verdade e página velha em cache. Atualizar a cada publicação.
-const VERSAO_APP = "19/11 · 2";
+const VERSAO_APP = "09/12 · 1";
 // O acento pode vir de dois jeitos: "é" numa letra só, ou "e" + acento separado (comum em texto
 // colado de PDF ou do celular). Na tela são idênticos, mas sem o normalize("NFD") o segundo
 // jeito não era reconhecido e o mesmo produto aparecia duas vezes ("Sulfato de Magnésio").
@@ -1254,6 +1254,22 @@ function splitSementesTS(cultureData) {
     culture.categories.splice(idx, 1, ...novas);
   });
   return nd;
+}
+
+// O Firebase não guarda lista vazia: uma cultura sem categoria (ou categoria sem produto) volta
+// de lá SEM o campo "categories"/"products". Aí qualquer "adicionar"/"importar" que fazia .push
+// nessa lista quebrava o app inteiro ("Cannot read properties of undefined (reading 'push')").
+// Esta função devolve uma cópia com as listas sempre presentes (e sem buracos), e toda alteração
+// da Programação passa por ela antes.
+function completarListasProg(dados) {
+  if (!dados || typeof dados !== "object") return dados;
+  const lista = x => (Array.isArray(x) ? x : (x && typeof x === "object" ? Object.values(x) : [])).filter(Boolean);
+  const out = {};
+  Object.entries(dados).forEach(([nome, cultura]) => {
+    if (!cultura || typeof cultura !== "object") { out[nome] = cultura; return; }
+    out[nome] = { ...cultura, categories: lista(cultura.categories).map(cat => ({ ...cat, products: lista(cat.products) })) };
+  });
+  return out;
 }
 
 // Renomeia uma categoria pelo nome antigo, se existir — idempotente, migra dados
@@ -3377,8 +3393,11 @@ function App() {
   const [safrasArquivadas, setSafrasArquivadas] = useState(() => loadLS(KEY_SAFRAS+"_arquivo", []));
 
   // ── Programação ──
-  const [dataVerao, setDataVerao] = useState(() => splitSementesTS(renameCategoria(loadLS(KEY_PROG+"_verao", INITIAL_DATA_VERAO), "Dessecação e Pós", "Herbicidas - Dessecação e Pós")));
-  const [dataInverno, setDataInverno] = useState(() => splitSementesTS(renameCategoria(loadLS(KEY_PROG+"_inverno", INITIAL_DATA_INVERNO), "Dessecação e Pós", "Herbicidas - Dessecação e Pós")));
+  const [dataVerao, setDataVeraoBruto] = useState(() => completarListasProg(splitSementesTS(renameCategoria(loadLS(KEY_PROG+"_verao", INITIAL_DATA_VERAO), "Dessecação e Pós", "Herbicidas - Dessecação e Pós"))));
+  const [dataInverno, setDataInvernoBruto] = useState(() => completarListasProg(splitSementesTS(renameCategoria(loadLS(KEY_PROG+"_inverno", INITIAL_DATA_INVERNO), "Dessecação e Pós", "Herbicidas - Dessecação e Pós"))));
+  // Alteração com função (d => {...}) recebe a Programação já com as listas completas — ver completarListasProg.
+  const setDataVerao = React.useCallback(v => setDataVeraoBruto(prev => typeof v === "function" ? v(completarListasProg(prev)) : v), []);
+  const setDataInverno = React.useCallback(v => setDataInvernoBruto(prev => typeof v === "function" ? v(completarListasProg(prev)) : v), []);
 
   // ── Cotação ──
   const [cotVeraoAdub, setCotVeraoAdub]   = useState(() => migrateVencPrecos(loadLS(KEY_COTACAO+"_verao_adub", {})));
