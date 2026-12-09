@@ -337,7 +337,7 @@ function revendasDoFornecedor(str) {
 // Carimbo da versão publicada. Aparece ao lado do nome do app, pequeno. Serve pra saber, olhando
 // a tela, se o navegador já pegou a versão nova — sem isso qualquer "não mudou nada aqui" vira
 // adivinhação entre bug de verdade e página velha em cache. Atualizar a cada publicação.
-const VERSAO_APP = "09/12 · 10";
+const VERSAO_APP = "09/12 · 11";
 // O acento pode vir de dois jeitos: "é" numa letra só, ou "e" + acento separado (comum em texto
 // colado de PDF ou do celular). Na tela são idênticos, mas sem o normalize("NFD") o segundo
 // jeito não era reconhecido e o mesmo produto aparecia duas vezes ("Sulfato de Magnésio").
@@ -691,11 +691,11 @@ function extrairNomeAdubacao(texto) { return parseAdubacaoTexto(texto).nome; }
 // Fórmula do usuário: sementes totais = população × 20000 × área; bag de soja = 5.000.000 sementes; saco de milho = 60.000 sementes.
 const SEMENTES_POR_UNIDADE = { bag: 5000000, saco: 60000 };
 // Embalagens de semente por cultura (sementes por unidade):
-//  - Soja: bag 5.000.000 · saco 140.000
+//  - Soja: bag 5.000.000 · saco 200.000
 //  - Feijão: bag 3.500.000 · saco 140.000
 //  - Sorgo: saco 500.000 · Milho: saco 60.000
 // Soja e feijão são comprados em bags inteiros + sacos pra completar (ver bagsESacosSemente).
-const EMBALAGEM_BAG_SACO = { soja: { bag: 5000000, saco: 140000 }, feijao: { bag: 3500000, saco: 140000 } };
+const EMBALAGEM_BAG_SACO = { soja: { bag: 5000000, saco: 200000 }, feijao: { bag: 3500000, saco: 140000 } };
 function embalagemBagSaco(cultura) {
   if (cultura === "Soja") return EMBALAGEM_BAG_SACO.soja;
   if (/feij/i.test(cultura||"")) return EMBALAGEM_BAG_SACO.feijao;
