@@ -68,3 +68,13 @@ Contagem por termo:
 | Milho | Inseticidas | Efficon | 1 | 260 | 142 | 142 | TERRENA | 30/04/2027 |  |
 
 Ocorrências: 1
+
+## 4. Exclusão do Efficon (09/12/2026, a pedido do produtor: compra cancelada)
+
+- `compras_v2`: as 3 compras listadas acima (mvohvm75ii8rp1, mvvgviggox2c8u, mxgek5iqcu4iwp) já tinham sumido quando fui apagar. O lançamento automático tinha recriado 2 novas (mxgi8ddsamye7f e mxgi8ddzzx7tn9, 260 L cada); essas 2 foram apagadas.
+- `prog/verao`: removido o item Efficon de Milho › Inseticidas (dose 1, área 260, R$ 142, TERRENA).
+- `cotacao/produtos_verao_ins`: removido o item "Efficon" (300 L, Dimpropiridaz 120 g/L).
+- `compras_prog_lancadas`: mantido como estava. A marca de "já lançada" impede que a compra seja recriada.
+- Backup do que saiu: `diag/efficon_removido_0912.json`.
+
+**Atenção:** durante a operação o lançamento automático recriou os outros 10 químicos de Verão duas vezes (ids `mxgi8dd…`). Hoje há 10 `origemProg` repetidos em `compras_v2`. Nada foi feito com eles.

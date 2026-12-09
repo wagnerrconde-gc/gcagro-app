@@ -1,0 +1,115 @@
+{
+ "data": "09/12/2026",
+ "motivo": "Efficon cancelado (pedido do produtor)",
+ "compras_v2_removidas_por_mim": [
+  {
+   "categoria": "Químicos Verão",
+   "data": "09/12/2026",
+   "fornecedor": "TERRENA",
+   "id": "mxgi8ddsamye7f",
+   "obs": "30/04/2027",
+   "origemProg": "v3|SAFRA 26/27|Verão|efficon|L",
+   "precoUnitario": 142,
+   "produto": "Efficon",
+   "quantidade": 260,
+   "safra": "SAFRA 26/27",
+   "tratamento": "",
+   "unidade": "L",
+   "valorTotal": 36920
+  },
+  {
+   "categoria": "Químicos Verão",
+   "data": "09/12/2026",
+   "fornecedor": "TERRENA",
+   "id": "mxgi8ddzzx7tn9",
+   "obs": "30/04/2027",
+   "origemProg": "v3|SAFRA 26/27|Verão|efficon|L",
+   "precoUnitario": 142,
+   "produto": "Efficon",
+   "quantidade": 260,
+   "safra": "SAFRA 26/27",
+   "tratamento": "",
+   "unidade": "L",
+   "valorTotal": 36920
+  }
+ ],
+ "compras_v2_antigas_ja_tinham_sumido_antes_da_exclusao": [
+  {
+   "categoria": "Químicos Verão",
+   "data": "25/10/2026",
+   "fornecedor": "TERRENA",
+   "id": "mvohvm75ii8rp1",
+   "obs": "30/04/2027",
+   "precoUnitario": 142,
+   "produto": "Efficon",
+   "quantidade": 300,
+   "safra": "SAFRA 26/27",
+   "tratamento": "",
+   "unidade": "L",
+   "valorTotal": 42600,
+   "vinculoChave": "efficon"
+  },
+  {
+   "categoria": "Químicos Verão",
+   "data": "30/10/2026",
+   "fornecedor": "TERRENA",
+   "id": "mvvgviggox2c8u",
+   "obs": "30/04/2027",
+   "origemProg": "v3|Verão 25/26|Verão|efficon|L",
+   "precoUnitario": 142,
+   "produto": "Efficon",
+   "quantidade": 260,
+   "safra": "SAFRA 26/27",
+   "tratamento": "",
+   "unidade": "L",
+   "valorTotal": 36920
+  },
+  {
+   "categoria": "Químicos Verão",
+   "data": "09/12/2026",
+   "fornecedor": "TERRENA",
+   "id": "mxgek5iqcu4iwp",
+   "obs": "30/04/2027",
+   "origemProg": "v3|SAFRA 26/27|Verão|efficon|L",
+   "precoUnitario": 142,
+   "produto": "Efficon",
+   "quantidade": 260,
+   "safra": "SAFRA 26/27",
+   "tratamento": "",
+   "unidade": "L",
+   "valorTotal": 36920
+  }
+ ],
+ "prog_verao_removido": [
+  {
+   "path": "Milho/categories/7/products/8",
+   "item": {
+    "area": 260,
+    "dose": 1,
+    "fase": "",
+    "ingrediente_ativo": "Dimpropiridaz",
+    "kgHa": 0,
+    "obs": "Milho Comercial ",
+    "preco_compra": 142,
+    "preco_unit": 142,
+    "produto": "Efficon",
+    "qtd": 0,
+    "revenda": "TERRENA",
+    "vencimento": "30/04/2027"
+   }
+  }
+ ],
+ "cotacao_produtos_verao_ins_removido": [
+  {
+   "index": 50,
+   "item": {
+    "categoria": "Inseticidas",
+    "ingrediente_ativo": "Dimpropiridaz (carboxamida) (120 g/L)",
+    "nome": "Efficon",
+    "preco_ref": 0,
+    "qtd_total": 300,
+    "unidade": "L"
+   }
+  }
+ ]
+}
