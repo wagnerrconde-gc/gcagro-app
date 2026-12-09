@@ -337,7 +337,7 @@ function revendasDoFornecedor(str) {
 // Carimbo da versão publicada. Aparece ao lado do nome do app, pequeno. Serve pra saber, olhando
 // a tela, se o navegador já pegou a versão nova — sem isso qualquer "não mudou nada aqui" vira
 // adivinhação entre bug de verdade e página velha em cache. Atualizar a cada publicação.
-const VERSAO_APP = "09/12 · 9";
+const VERSAO_APP = "09/12 · 10";
 // O acento pode vir de dois jeitos: "é" numa letra só, ou "e" + acento separado (comum em texto
 // colado de PDF ou do celular). Na tela são idênticos, mas sem o normalize("NFD") o segundo
 // jeito não era reconhecido e o mesmo produto aparecia duas vezes ("Sulfato de Magnésio").
@@ -690,11 +690,21 @@ function extrairNomeAdubacao(texto) { return parseAdubacaoTexto(texto).nome; }
 // Quantidade de sementes (bags/sacos) a partir da população (sementes/metro) e área do lote.
 // Fórmula do usuário: sementes totais = população × 20000 × área; bag de soja = 5.000.000 sementes; saco de milho = 60.000 sementes.
 const SEMENTES_POR_UNIDADE = { bag: 5000000, saco: 60000 };
-// Sorgo e feijão têm a embalagem própria, independente da unidade escolhida na linha:
-// saco de sorgo = 500.000 sementes; bag de feijão = 3.500.000 sementes.
+// Embalagens de semente por cultura (sementes por unidade):
+//  - Soja: bag 5.000.000 · saco 140.000
+//  - Feijão: bag 3.500.000 · saco 140.000
+//  - Sorgo: saco 500.000 · Milho: saco 60.000
+// Soja e feijão são comprados em bags inteiros + sacos pra completar (ver bagsESacosSemente).
+const EMBALAGEM_BAG_SACO = { soja: { bag: 5000000, saco: 140000 }, feijao: { bag: 3500000, saco: 140000 } };
+function embalagemBagSaco(cultura) {
+  if (cultura === "Soja") return EMBALAGEM_BAG_SACO.soja;
+  if (/feij/i.test(cultura||"")) return EMBALAGEM_BAG_SACO.feijao;
+  return null;
+}
 function sementesPorUnidade(cultura, unidade) {
   if (/sorgo/i.test(cultura||"")) return 500000;
-  if (/feij/i.test(cultura||"")) return 3500000;
+  const emb = embalagemBagSaco(cultura);
+  if (emb) return emb[unidade] || emb.bag;
   return SEMENTES_POR_UNIDADE[unidade] || SEMENTES_POR_UNIDADE.saco;
 }
 function unidadePadraoSemente(cultura) {
@@ -712,19 +722,24 @@ function calcQtdSementes(row) {
   // +3% de margem de segurança em cima da quantidade já em sc/bag, pra não faltar semente.
   return qtd * 1.03;
 }
-// Feijão vem em bag (3.500.000 sementes) ou em saco (140.000 sementes): em vez de "7,1 bags",
-// mostra bags inteiros + sacos pra completar (arredondando os sacos pra cima). Usa a mesma
-// quantidade de calcQtdSementes, já com os 3% de margem.
-function feijaoBagsESacos(row) {
-  if (!/feij/i.test((row && row.cultura) || "")) return null;
-  const q = calcQtdSementes(row);
-  if (!(q > 0)) return null;
-  const sementes = q * 3500000;
-  let bags = Math.floor(sementes / 3500000 + 1e-9);
-  let sacos = Math.ceil((sementes - bags * 3500000) / 140000 - 1e-9);
-  if (sacos * 140000 >= 3500000) { bags += 1; sacos = 0; }
+// Soja e feijão: quantas sementes a linha pede (população × 20.000 × área, +3% de margem).
+function sementesDaLinha(row) {
+  const pop = parseFloat(row && row.populacao)||0, area = parseFloat(row && row.area)||0;
+  return pop * 20000 * area * 1.03;
+}
+// Em vez de "7,1 bags", bags inteiros + sacos pra completar (sacos arredondados pra cima; se os
+// sacos chegarem a um bag, vira mais um bag). Só pra soja e feijão.
+function dividirEmBagsESacos(sementes, emb) {
+  if (!(sementes > 0) || !emb) return null;
+  let bags = Math.floor(sementes / emb.bag + 1e-9);
+  let sacos = Math.ceil((sementes - bags * emb.bag) / emb.saco - 1e-9);
+  if (sacos * emb.saco >= emb.bag) { bags += 1; sacos = 0; }
   const tBags = bags ? `${bags} bag${bags===1?"":"s"}` : "", tSacos = sacos ? `${sacos} saco${sacos===1?"":"s"}` : "";
   return { bags, sacos, texto: [tBags, tSacos].filter(Boolean).join(" + ") };
+}
+function bagsESacosSemente(row) {
+  const emb = embalagemBagSaco(row && row.cultura);
+  return emb ? dividirEmBagsESacos(sementesDaLinha(row), emb) : null;
 }
 function calcCultureTotals(culture) {
   const insumos = (culture.categories||[]).reduce((s,cat)=>s+(cat.products||[]).reduce((ss,p)=>ss+calcProdTotal(p,cat,culture),0),0);
@@ -2954,7 +2969,7 @@ function PlanejamentoTable({data, setData, tipo, cultureColors, onGerarCotacao, 
                           (()=>{ const qtd=calcQtdSementes(row); return (
                             <div style={{padding:"3px 5px",textAlign:dataAlign||"center",fontWeight:qtd!=null?700:400,color:qtd!=null?cc.bg:"#bbb",minWidth:width||70}} title={qtd!=null?"Calculado: População × 20000 × Área ÷ sementes por unidade, +3% de margem em cima da quantidade em sc/bag":"Fórmula disponível apenas para Soja e Milho"}>
                               {qtd!=null?fmtN(qtd,1):"—"}
-                              {(()=>{ const fs = feijaoBagsESacos(row); return fs && <div data-feijao-bags="1" style={{fontSize:10,fontWeight:700,color:"#6d4c41",whiteSpace:"nowrap"}} title="Bag = 3.500.000 sementes · saco = 140.000 sementes">{fs.texto}</div>; })()}
+                              {(()=>{ const fs = bagsESacosSemente(row); const emb = embalagemBagSaco(row.cultura); return fs && <div data-feijao-bags="1" style={{fontSize:10,fontWeight:700,color:"#6d4c41",whiteSpace:"nowrap"}} title={`Bag = ${fmtN(emb.bag,0)} sementes · saco = ${fmtN(emb.saco,0)} sementes`}>{fs.texto}</div>; })()}
                             </div>
                           );})()
                         ) : type==="unit" ? (
@@ -5307,16 +5322,32 @@ function App() {
   }
   function gerarCotacaoSementesDoPlano(planData, isVerao) {
     const map = {};
+    // Soja e feijão vão pra cotação do jeito que se compra: bags inteiros + sacos. Soma as
+    // sementes da variedade em todos os lotes ANTES de dividir (dividir lote a lote arredondaria
+    // os sacos pra cima várias vezes).
+    const bagSaco = {};
     planData.forEach(row => {
       if (!row.variedade || !row.variedade.trim()) return;
       const qtd = calcQtdSementes(row);
       if (!qtd || qtd<=0) return;
       const key = row.variedade.trim().toLowerCase();
+      const emb = embalagemBagSaco(row.cultura);
+      if (emb) {
+        const k2 = key + "|" + emb.bag + "|" + emb.saco;
+        bagSaco[k2] = bagSaco[k2] || { nome:row.variedade.trim(), emb, sementes:0 };
+        bagSaco[k2].sementes += sementesDaLinha(row);
+        return;
+      }
       const unidade = row.unidadeQtd || unidadePadraoSemente(row.cultura);
       if (map[key]) { map[key].qtd_total += qtd; }
       else { map[key] = { nome:row.variedade.trim(), unidade, qtd_total:qtd, categoria:"Sementes", preco_ref:0, ingrediente_ativo:"" }; }
     });
     const derivados = Object.values(map);
+    Object.values(bagSaco).forEach(({ nome, emb, sementes }) => {
+      const d = dividirEmBagsESacos(sementes, emb); if (!d) return;
+      if (d.bags) derivados.push({ nome, unidade:"bag", qtd_total:d.bags, categoria:"Sementes", preco_ref:0, ingrediente_ativo:"" });
+      if (d.sacos) derivados.push({ nome:`${nome} (saco ${fmtN(emb.saco/1000,0)} mil)`, unidade:"saco", qtd_total:d.sacos, categoria:"Sementes", preco_ref:0, ingrediente_ativo:"" });
+    });
     const atual = isVerao ? cotSemProdVerao : cotSemProdInv;
     const merged = mergeNovosProdutos(atual, derivados);
     (isVerao ? setCotSemProdVerao : setCotSemProdInv)(merged);
