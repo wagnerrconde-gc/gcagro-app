@@ -337,7 +337,7 @@ function revendasDoFornecedor(str) {
 // Carimbo da versão publicada. Aparece ao lado do nome do app, pequeno. Serve pra saber, olhando
 // a tela, se o navegador já pegou a versão nova — sem isso qualquer "não mudou nada aqui" vira
 // adivinhação entre bug de verdade e página velha em cache. Atualizar a cada publicação.
-const VERSAO_APP = "09/12 · 14";
+const VERSAO_APP = "09/12 · 15";
 // O acento pode vir de dois jeitos: "é" numa letra só, ou "e" + acento separado (comum em texto
 // colado de PDF ou do celular). Na tela são idênticos, mas sem o normalize("NFD") o segundo
 // jeito não era reconhecido e o mesmo produto aparecia duas vezes ("Sulfato de Magnésio").
@@ -4510,6 +4510,13 @@ function App() {
     }
     if (!desejados.length) return;
     const porOrigem = new Map(comprasRecords.filter(r=>r.origemProg).map(r=>[r.origemProg, r]));
+    // A chave de origem leva o nome da safra ("v3|Verão 25/26|Verão|dotte|L"). Quando a safra
+    // ativa troca de nome, a chave muda e o mesmo produto era lançado DE NOVO em Compras
+    // (aconteceu ao virar "SAFRA 26/27": 11 químicos em dobro). Por isso também casa pela chave
+    // sem a safra, dentro da mesma pasta de safra — e o lançamento antigo só troca de chave.
+    const semSafra = k => String(k||"").split("|").filter((_,i)=>i!==1).join("|");
+    const porOrigemSemSafra = new Map(comprasRecords.filter(r=>r.origemProg).map(r=>[semSafra(r.origemProg)+"#"+r.safra, r]));
+    const lancamentoAtual = d => porOrigem.get(d.origemProg) || porOrigemSemSafra.get(semSafra(d.origemProg)+"#"+d.safra);
     // Lançado uma vez, nunca mais é recriado: se o registro não está mais em Compras é porque
     // foi removido de propósito, e recriar em seguida deixava impossível apagar.
     const jaLancadas = new Set(comprasProgLancadas);
@@ -4532,12 +4539,12 @@ function App() {
       return (chavesPorPasta[d.safra + "|" + d.categoria] || [])
         .some(k => k === alvo || mesmoProdutoQuaseIgual(k, alvo) || nomeComecaComOOutro(k, alvo));
     };
-    const novos = desejados.filter(d => !porOrigem.has(d.origemProg) && !jaLancadas.has(d.origemProg)
+    const novos = desejados.filter(d => !lancamentoAtual(d) && !jaLancadas.has(d.origemProg)
       && !jaRegistrado(d));
     const mudados = desejados.filter(d => {
-      const atual = porOrigem.get(d.origemProg);
+      const atual = lancamentoAtual(d);
       if (!atual) return false;
-      return atual.produto!==d.produto || atual.categoria!==d.categoria || atual.unidade!==d.unidade
+      return atual.origemProg!==d.origemProg || atual.produto!==d.produto || atual.categoria!==d.categoria || atual.unidade!==d.unidade
         || atual.quantidade!==d.quantidade || atual.precoUnitario!==d.precoUnitario
         || atual.fornecedor!==d.fornecedor || atual.obs!==d.obs;
     });
@@ -4545,15 +4552,19 @@ function App() {
     // Lote grande (tipicamente a primeira vez, quando a Programação inteira já está preenchida)
     // ganha um ponto de retorno antes — um lançamento avulso não precisa, é fácil remover à mão.
     if (novos.length >= 5) salvarSnapshot(`Lançar ${novos.length} compra(s) da Programação`, { compras: comprasRecords });
-    const porOrigemMudado = new Map(mudados.map(d=>[d.origemProg, d]));
+    // Chaveado pelo id do lançamento que muda (a chave de origem dele pode ser a antiga).
+    const porIdMudado = new Map(mudados.map(d=>[lancamentoAtual(d).id, d]));
     setComprasRecords(rs => [
       ...rs.map(r => {
-        const d = r.origemProg && porOrigemMudado.get(r.origemProg);
+        const d = r.origemProg && porIdMudado.get(r.id);
         return d ? { ...r, ...d } : r;
       }),
       ...novos.map(d => ({ id:newId(), data:new Date().toLocaleDateString("pt-BR"), ...d })),
     ]);
-    if (novos.length) setComprasProgLancadas(ls => [...new Set([...ls, ...novos.map(d=>d.origemProg)])]);
+    // Lançamento que só trocou de chave (safra renomeada) também fica marcado como já lançado:
+    // apagado depois, não volta.
+    const chavesNovas = [...novos, ...mudados].map(d=>d.origemProg).filter(k => !jaLancadas.has(k));
+    if (chavesNovas.length) setComprasProgLancadas(ls => [...new Set([...ls, ...chavesNovas])]);
   }, [dataVerao, dataInverno, safraAtiva, comprasRecords, comprasProgLancadas]);
   useEffect(() => { saveLS(KEY_PLANEJAMENTO+"_verao", planVerao); }, [planVerao]);
   useEffect(() => { saveLS(KEY_PLANEJAMENTO+"_safrinha", planSafrinha); }, [planSafrinha]);
