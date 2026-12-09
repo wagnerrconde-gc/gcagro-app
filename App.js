@@ -337,7 +337,7 @@ function revendasDoFornecedor(str) {
 // Carimbo da versão publicada. Aparece ao lado do nome do app, pequeno. Serve pra saber, olhando
 // a tela, se o navegador já pegou a versão nova — sem isso qualquer "não mudou nada aqui" vira
 // adivinhação entre bug de verdade e página velha em cache. Atualizar a cada publicação.
-const VERSAO_APP = "09/12 · 2";
+const VERSAO_APP = "09/12 · 3";
 // O acento pode vir de dois jeitos: "é" numa letra só, ou "e" + acento separado (comum em texto
 // colado de PDF ou do celular). Na tela são idênticos, mas sem o normalize("NFD") o segundo
 // jeito não era reconhecido e o mesmo produto aparecia duas vezes ("Sulfato de Magnésio").
@@ -1789,6 +1789,14 @@ function acertarSafraDasCompras(compras, ativa, encerradas) {
 function chaveVencimentoCompra(r) {
   const d = parseDataBR(r && r.obs);
   if (d) return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}`;
+  return /vista|pago/i.test((r && r.obs) || "") ? "pago" : "sem";
+}
+// Situação de pagamento de uma compra: "pago" quando é à vista / já pago OU quando a data de
+// vencimento já passou (conta vencida é conta paga); "apagar" quando vence hoje ou depois;
+// "sem" quando não tem vencimento que dê pra ler.
+function situacaoPagamentoCompra(r, hoje = new Date()) {
+  const d = parseDataBR(r && r.obs);
+  if (d) return d < new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate()) ? "pago" : "apagar";
   return /vista|pago/i.test((r && r.obs) || "") ? "pago" : "sem";
 }
 function rotuloVencimentoCompra(k) {
@@ -5758,12 +5766,13 @@ function App() {
   const comprasCategoriasList = useMemo(() => {
     if (!comprasSafraSel) return [];
     const map = {};
-    CATEGORIAS_COMPRA_PADRAO.forEach(cat => { map[cat] = { categoria:cat, total:0, count:0 }; });
+    CATEGORIAS_COMPRA_PADRAO.forEach(cat => { map[cat] = { categoria:cat, total:0, count:0, aPagar:0 }; });
     comprasRecords.filter(r=>r.safra===comprasSafraSel).forEach(r => {
       const cat = r.categoria || "Outros";
-      if (!map[cat]) map[cat] = { categoria:cat, total:0, count:0 };
+      if (!map[cat]) map[cat] = { categoria:cat, total:0, count:0, aPagar:0 };
       map[cat].total += r.valorTotal;
       map[cat].count += 1;
+      if (situacaoPagamentoCompra(r) === "apagar") map[cat].aPagar += r.valorTotal||0;
     });
     return Object.values(map).sort((a,b)=> b.count-a.count || a.categoria.localeCompare(b.categoria));
   }, [comprasRecords, comprasSafraSel]);
@@ -5773,9 +5782,10 @@ function App() {
     const map = {};
     comprasRecords.filter(r=>r.safra===comprasSafraSel).forEach(r => {
       revendasDoFornecedor(r.fornecedor).forEach(revenda => {
-        if (!map[revenda]) map[revenda] = { revenda, total:0, count:0 };
+        if (!map[revenda]) map[revenda] = { revenda, total:0, count:0, aPagar:0 };
         map[revenda].total += r.valorTotal;
         map[revenda].count += 1;
+        if (situacaoPagamentoCompra(r) === "apagar") map[revenda].aPagar += r.valorTotal||0;
       });
     });
     return Object.values(map).sort((a,b)=> b.total-a.total || a.revenda.localeCompare(b.revenda));
@@ -5802,8 +5812,11 @@ function App() {
     const map = {};
     comprasRecords.filter(r=>r.safra===comprasSafraSel).forEach(r => {
       const k = chaveVencimentoCompra(r);
-      map[k] = map[k] || { chave:k, total:0, count:0, receber:0 };
+      map[k] = map[k] || { chave:k, total:0, count:0, receber:0, pago:0, aPagar:0 };
       map[k].total += r.valorTotal||0; map[k].count++;
+      const sit = situacaoPagamentoCompra(r);
+      if (sit === "pago") map[k].pago += r.valorTotal||0;
+      else if (sit === "apagar") map[k].aPagar += r.valorTotal||0;
     });
     vendasRecords.forEach(v => {
       const p = parseDataFlexivel(v.dataPagamento); if (!p) return;
@@ -10279,7 +10292,9 @@ function App() {
                       <div style={{fontSize:24}}>📅</div>
                       <div style={{fontWeight:700,fontSize:13,marginTop:6,color:"#1a3a1a"}}>{rotuloVencimentoCompra(v.chave)}</div>
                       <div style={{fontSize:11,color:"#888",marginTop:4}}>{v.count} lançamento{v.count===1?"":"s"}</div>
-                      <div style={{fontSize:13,fontWeight:800,color:v.chave==="pago"?"#757575":"#c62828",marginTop:2}}>{v.chave==="pago"?"Pago":"A pagar"}: {fmt(v.total)}</div>
+                      {v.aPagar>0 && <div style={{fontSize:13,fontWeight:800,color:"#c62828",marginTop:2}}>A pagar: {fmt(v.aPagar)}</div>}
+                      {v.pago>0 && <div style={{fontSize:v.aPagar>0?11:13,fontWeight:v.aPagar>0?700:800,color:"#757575",marginTop:2}}>✓ Pago: {fmt(v.pago)}</div>}
+                      {v.chave==="sem" && <div style={{fontSize:13,fontWeight:800,color:"#8d6e63",marginTop:2}}>{fmt(v.total)}</div>}
                       {v.receber>0 && (<>
                         <div style={{fontSize:12,fontWeight:700,color:"#2e7d32",marginTop:2}}>A receber (vendas): {fmt(v.receber)}</div>
                         <div style={{fontSize:11,fontWeight:700,color:saldo>=0?"#2e7d32":"#c62828",marginTop:2}}>Saldo do mês: {fmt(saldo)}</div>
@@ -10299,6 +10314,7 @@ function App() {
                     <div style={{fontWeight:700,fontSize:13,marginTop:6,color:"#1a3a1a"}}>{c.categoria}</div>
                     <div style={{fontSize:11,color:"#888",marginTop:4}}>{c.count} lançamento{c.count===1?"":"s"}</div>
                     <div style={{fontSize:13,fontWeight:800,color:"#00695c",marginTop:2}}>{fmt(c.total)}</div>
+                    {c.aPagar>0 && <div style={{fontSize:11,fontWeight:700,color:"#c62828",marginTop:2}}>A pagar: {fmt(c.aPagar)}</div>}
                   </div>
                 ))}
               </div>
@@ -10323,6 +10339,7 @@ function App() {
                       <div style={{fontWeight:700,fontSize:13,marginTop:6,color:"#1a3a1a"}}>{rv.revenda}</div>
                       <div style={{fontSize:11,color:"#888",marginTop:4}}>{rv.count} lançamento{rv.count===1?"":"s"}</div>
                       <div style={{fontSize:13,fontWeight:800,color:"#00695c",marginTop:2}}>{fmt(rv.total)}</div>
+                      {rv.aPagar>0 && <div style={{fontSize:11,fontWeight:700,color:"#c62828",marginTop:2}}>A pagar: {fmt(rv.aPagar)}</div>}
                     </div>
                   ))}
                 </div>
@@ -10444,7 +10461,9 @@ function App() {
                 return (
                   <div style={{fontSize:12,color:"#555",marginBottom:14,lineHeight:1.6}}>
                     Compras desta safra com vencimento em <b>{rotuloVencimentoCompra(comprasVencSel)}</b>, de qualquer categoria, por data de vencimento.<br/>
-                    <b style={{color:comprasVencSel==="pago"?"#757575":"#c62828"}}>{comprasVencSel==="pago"?"Pago":"A pagar"}: {fmt(g.total)}</b>
+                    {g.aPagar>0 && <b style={{color:"#c62828",marginRight:8}}>A pagar: {fmt(g.aPagar)}</b>}
+                    {g.pago>0 && <b style={{color:"#757575",marginRight:8}}>✓ Pago: {fmt(g.pago)}</b>}
+                    {comprasVencSel==="sem" && <b style={{color:"#8d6e63"}}>Total: {fmt(g.total)}</b>}
                     {g.receber>0 && <> · <b style={{color:"#2e7d32"}}>A receber de vendas no mês: {fmt(g.receber)}</b> · <b style={{color:g.receber-g.total>=0?"#2e7d32":"#c62828"}}>Saldo: {fmt(g.receber-g.total)}</b></>}
                   </div>
                 );
@@ -10695,7 +10714,9 @@ function App() {
                       <td style={{padding:"6px 9px",textAlign:"right"}}><RecEditCell recKey={"compra|"+r.id} field="precoUnitario" type="number" align="right" value={fmt(r.precoUnitario)} onCommit={v=>updateCompraQtdPreco(r.id,"precoUnitario",v)}/></td>
                       <td style={{padding:"6px 9px",textAlign:"right",fontWeight:700,color:"#00695c"}}>{fmt(r.valorTotal)}</td>
                       <td style={{padding:"6px 9px"}}><RecEditCell recKey={"compra|"+r.id} field="fornecedor" value={r.fornecedor} onCommit={v=>updateRecordField(setComprasRecords,r.id,"fornecedor",v)}/></td>
-                      <td style={{padding:"6px 9px",color:"#888"}}><RecEditCell recKey={"compra|"+r.id} field="obs" value={r.obs} onCommit={v=>updateRecordField(setComprasRecords,r.id,"obs",v)}/></td>
+                      <td style={{padding:"6px 9px",color:"#888"}}><div style={{display:"flex",alignItems:"center",gap:6}}><RecEditCell recKey={"compra|"+r.id} field="obs" value={r.obs} onCommit={v=>updateRecordField(setComprasRecords,r.id,"obs",v)}/>{parseDataBR(r.obs) && (situacaoPagamentoCompra(r)==="pago"
+                         ? <span data-situacao-pag="pago" title="Vencimento já passou: conta considerada paga" style={{fontSize:10,fontWeight:700,color:"#757575",background:"#eeeeee",borderRadius:4,padding:"1px 5px",whiteSpace:"nowrap"}}>✓ pago</span>
+                         : <span data-situacao-pag="apagar" style={{fontSize:10,fontWeight:700,color:"#c62828",background:"#ffebee",borderRadius:4,padding:"1px 5px",whiteSpace:"nowrap"}}>a pagar</span>)}</div></td>
                       <td style={{padding:"6px 4px",textAlign:"center"}}>
                         <button onClick={()=>{if(window.confirm("Remover compra?"))deleteRecord(setComprasRecords,r.id);}} style={{background:"none",border:"none",cursor:"pointer",color:"#e57373",fontSize:14}}>✕</button>
                       </td>
