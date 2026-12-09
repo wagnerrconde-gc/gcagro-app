@@ -337,7 +337,7 @@ function revendasDoFornecedor(str) {
 // Carimbo da versão publicada. Aparece ao lado do nome do app, pequeno. Serve pra saber, olhando
 // a tela, se o navegador já pegou a versão nova — sem isso qualquer "não mudou nada aqui" vira
 // adivinhação entre bug de verdade e página velha em cache. Atualizar a cada publicação.
-const VERSAO_APP = "09/12 · 4";
+const VERSAO_APP = "09/12 · 5";
 // O acento pode vir de dois jeitos: "é" numa letra só, ou "e" + acento separado (comum em texto
 // colado de PDF ou do celular). Na tela são idênticos, mas sem o normalize("NFD") o segundo
 // jeito não era reconhecido e o mesmo produto aparecia duas vezes ("Sulfato de Magnésio").
@@ -3694,11 +3694,14 @@ function App() {
   // "Relançar da Programação" refizer o lançamento sem vencimento.
   useEffect(() => {
     if (!safraAtiva) return;
+    // Vale pra safra atual e pra qualquer pasta da safra 26/27 (o rótulo pode estar escrito
+    // diferente), e pra vencimento vazio OU que não dá pra ler como data ("-", "30/4", ...).
     const vencimentoFixo = r => {
-      if (!r || r.safra !== safraAtiva || String(r.obs||"").trim()) return null;
+      if (!r || !(r.safra === safraAtiva || /26\s*\/\s*27/.test(String(r.safra||"")))) return null;
+      if (r.origemProg || chaveVencimentoCompra(r) !== "sem") return null;   // o da Programação se corrige lá
       const nome = String(r.produto||"");
-      if (/arqueiro/i.test(nome) || /fipronil\s*800/i.test(nome)) return "30/04/2027";
-      if (/702\s*x\b/i.test(nome)) return "Bonificação";
+      if (/arqueiro/i.test(nome) || /fipronil/i.test(nome)) return "30/04/2027";
+      if (/702\s*x/i.test(nome)) return "Bonificação";
       return null;
     };
     if (!comprasRecords.some(vencimentoFixo)) return;
