@@ -337,7 +337,7 @@ function revendasDoFornecedor(str) {
 // Carimbo da versão publicada. Aparece ao lado do nome do app, pequeno. Serve pra saber, olhando
 // a tela, se o navegador já pegou a versão nova — sem isso qualquer "não mudou nada aqui" vira
 // adivinhação entre bug de verdade e página velha em cache. Atualizar a cada publicação.
-const VERSAO_APP = "23/12 · 2";
+const VERSAO_APP = "23/12 · 3";
 // O acento pode vir de dois jeitos: "é" numa letra só, ou "e" + acento separado (comum em texto
 // colado de PDF ou do celular). Na tela são idênticos, mas sem o normalize("NFD") o segundo
 // jeito não era reconhecido e o mesmo produto aparecia duas vezes ("Sulfato de Magnésio").
@@ -1337,7 +1337,9 @@ function analiseChuvaPorLua(recs, previsto) {
     if (fimS < inicio || ini > fim || !prox) return;
     const ds = dias.filter(x => x.data >= ini && x.data <= fimS);
     const prevs = ds.filter(x => x.previsto != null);
-    semanas.push({ fase: f.fase, comeca: f.data, ini, fim: fimS, dias: ds.length, diasChuva: ds.filter(x => x.media > 0).length,
+    const comChuva = ds.filter(x => x.media > 0);
+    semanas.push({ fase: f.fase, comeca: f.data, ini, fim: fimS, dias: ds.length, diasChuva: comChuva.length,
+      datasChuva: comChuva.map(x => `${brDia(x.data).slice(0,5)} (${fmtN(x.media, x.media % 1 ? 1 : 0)} mm)`).join(", "),
       media: ds.reduce((a,x) => a + x.media, 0), previsto: prevs.length ? prevs.reduce((a,x) => a + x.previsto, 0) : null });
   });
   const total = dias.reduce((a,x) => a + x.media, 0);
@@ -1382,7 +1384,8 @@ function exportarChuvaPorLuaXlsx(a, safra, local) {
       const fase = !ehTotal && c === 0 ? linhas[i][0] : null;
       ws[k].s = { fill:{patternType:"solid",fgColor:{rgb: ehTotal ? "E8F0E9" : (i%2 ? "F7F9F7" : "FFFFFF")}}, border:xlsBordas(),
         font:{ sz:10, bold: ehTotal || !!COR_FASE_LUA[fase], color:{rgb: COR_FASE_LUA[fase] || "222222"} },
-        alignment:{ horizontal: c < (cab.length - numCols) ? "left" : "right" } };
+        alignment: cab[c] === "Datas das chuvas" ? { horizontal:"left", vertical:"center", wrapText:true }
+          : { horizontal: c < (cab.length - numCols) ? "left" : "right", vertical:"center" } };
       if (c >= cab.length - numCols && typeof ws[k].v === "number") ws[k].z = /^(Dias|Nº)/.test(cab[c]) ? "0" : "0.0";
     });
     return ws;
@@ -1391,10 +1394,10 @@ function exportarChuvaPorLuaXlsx(a, safra, local) {
   const cP = a.temPrev ? ["Previsto (mm)","Diferença (mm)"] : [];
   const dif = (real, prev) => prev == null ? "" : r1(real - prev);
   XLSX.utils.book_append_sheet(wb, montar(`Chuva por lua, semana a semana — Safra ${safra}`,
-    ["Fase da lua","Começa em","Período","Dias com chuva","Choveu (mm)", ...cP],
-    a.semanas.map(s => [s.fase, brDia(s.comeca), `${brDia(s.ini)} a ${brDia(s.fim)}`, s.diasChuva, r1(s.media), ...(a.temPrev ? [r1(s.previsto), dif(s.media, s.previsto)] : [])]),
-    2 + cP.length, ["TOTAL","","", a.semanas.reduce((x,s)=>x+s.diasChuva,0), r1(a.total), ...(a.temPrev ? [r1(a.totalPrevisto), dif(a.total, a.totalPrevisto)] : [])],
-    [14, 13, 26, 15, 14, 15, 15]), "Por lua (semana a semana)");
+    ["Fase da lua","Começa em","Período","Dias com chuva","Datas das chuvas","Choveu (mm)", ...cP],
+    a.semanas.map(s => [s.fase, brDia(s.comeca), `${brDia(s.ini)} a ${brDia(s.fim)}`, s.diasChuva, s.datasChuva || "—", r1(s.media), ...(a.temPrev ? [r1(s.previsto), dif(s.media, s.previsto)] : [])]),
+    3 + cP.length, ["TOTAL","","", a.semanas.reduce((x,s)=>x+s.diasChuva,0), "", r1(a.total), ...(a.temPrev ? [r1(a.totalPrevisto), dif(a.total, a.totalPrevisto)] : [])],
+    [14, 13, 26, 10, 46, 13, 14, 14]), "Por lua (semana a semana)");
   XLSX.utils.book_append_sheet(wb, montar(`Quanto choveu em cada fase da lua — Safra ${safra}`,
     ["Fase da lua","Nº de semanas","Choveu (mm)","% da chuva", ...(a.temPrev ? ["Previsto (mm)"] : [])],
     a.porFase.map(f => [f.fase, f.semanas, r1(f.media), Math.round(f.pct*100) + "%", ...(a.temPrev ? [r1(f.previsto)] : [])]),
@@ -8654,8 +8657,8 @@ function App() {
                   <table data-chuva-lua-semanas style={{width:"100%",borderCollapse:"collapse",fontSize:12,fontVariantNumeric:"tabular-nums"}}>
                     <thead>
                       <tr style={{background:"#e1f5fe"}}>
-                        {["Lua","Período","Dias c/ chuva","Choveu (mm)", ...(prevValida?["Previsto (mm)","Diferença"]:[]), ""].map((h,i)=>(
-                          <th key={i} style={{padding:"6px 8px",textAlign:i>=2&&h?"right":"left",color:"#0277bd",fontSize:10,letterSpacing:0.5,textTransform:"uppercase",whiteSpace:"nowrap"}}>{h}</th>
+                        {["Lua","Período","Dias c/ chuva","Datas das chuvas","Choveu (mm)", ...(prevValida?["Previsto (mm)","Diferença"]:[]), ""].map((h,i)=>(
+                          <th key={i} style={{padding:"6px 8px",textAlign:i>=2&&i!==3&&h?"right":"left",color:"#0277bd",fontSize:10,letterSpacing:0.5,textTransform:"uppercase",whiteSpace:"nowrap"}}>{h}</th>
                         ))}
                       </tr>
                     </thead>
@@ -8667,6 +8670,7 @@ function App() {
                             <td style={{padding:"5px 8px",fontWeight:700,color:corFase(s.fase),whiteSpace:"nowrap"}}>{ICONE_FASE_LUA[s.fase]} {s.fase}</td>
                             <td style={{padding:"5px 8px",color:"#666",whiteSpace:"nowrap"}}>{brDia(s.ini).slice(0,5)} a {brDia(s.fim).slice(0,5)}</td>
                             <td style={{padding:"5px 8px",textAlign:"right",color:"#666"}}>{s.diasChuva}</td>
+                            <td data-datas-chuva style={{padding:"5px 8px",color:"#555",fontSize:11,minWidth:150}}>{s.datasChuva || <span style={{color:"#ccc"}}>—</span>}</td>
                             <td style={{padding:"5px 8px",textAlign:"right",fontWeight:700,color:"#01579b"}}>{fmtN(s.media,1)}</td>
                             {prevValida && <td style={{padding:"5px 8px",textAlign:"right",color:"#E65100"}}>{s.previsto==null?"—":fmtN(s.previsto,1)}</td>}
                             {prevValida && <td style={{padding:"5px 8px",textAlign:"right",color:d==null?"#aaa":d>=0?"#2e7d32":"#c62828"}}>{d==null?"—":(d>0?"+":"")+fmtN(d,1)}</td>}
@@ -8679,7 +8683,7 @@ function App() {
                       })}
                       <tr style={{borderTop:"2px solid #b3e5fc",fontWeight:800}}>
                         <td style={{padding:"6px 8px"}}>Total</td><td/>
-                        <td style={{padding:"6px 8px",textAlign:"right"}}>{analiseLua.semanas.reduce((a,s)=>a+s.diasChuva,0)}</td>
+                        <td style={{padding:"6px 8px",textAlign:"right"}}>{analiseLua.semanas.reduce((a,s)=>a+s.diasChuva,0)}</td><td/>
                         <td style={{padding:"6px 8px",textAlign:"right",color:"#01579b"}}>{fmtN(analiseLua.total,1)}</td>
                         {prevValida && <td style={{padding:"6px 8px",textAlign:"right",color:"#E65100"}}>{fmtN(analiseLua.totalPrevisto,1)}</td>}
                         {prevValida && <td style={{padding:"6px 8px",textAlign:"right"}}>{(analiseLua.total-analiseLua.totalPrevisto>0?"+":"")+fmtN(analiseLua.total-analiseLua.totalPrevisto,1)}</td>}
