@@ -337,7 +337,7 @@ function revendasDoFornecedor(str) {
 // Carimbo da versão publicada. Aparece ao lado do nome do app, pequeno. Serve pra saber, olhando
 // a tela, se o navegador já pegou a versão nova — sem isso qualquer "não mudou nada aqui" vira
 // adivinhação entre bug de verdade e página velha em cache. Atualizar a cada publicação.
-const VERSAO_APP = "09/12 · 17";
+const VERSAO_APP = "23/12 · 1";
 // O acento pode vir de dois jeitos: "é" numa letra só, ou "e" + acento separado (comum em texto
 // colado de PDF ou do celular). Na tela são idênticos, mas sem o normalize("NFD") o segundo
 // jeito não era reconhecido e o mesmo produto aparecia duas vezes ("Sulfato de Magnésio").
@@ -1263,6 +1263,166 @@ function calcPrevisaoColheita(dataPlantio, ciclo) {
   if (!d || !(dias > 0)) return "";
   d.setDate(d.getDate() + dias);
   return `${String(d.getDate()).padStart(2,"0")}/${String(d.getMonth()+1).padStart(2,"0")}/${d.getFullYear()}`;
+}
+
+// Fases da lua (Meeus, cap. 49). Devolve [{data: Date local à meia-noite, fase, iso}] das fases que
+// começam entre `de` e `ate` (Date), no horário de Brasília (UTC−3, sem horário de verão).
+const FASES_LUA = ["Nova","Crescente","Cheia","Minguante"];
+function fasesDaLua(de, ate) {
+  const rad = Math.PI/180, sen = x => Math.sin(x*rad), cos = x => Math.cos(x*rad);
+  const anoFrac = d => d.getFullYear() + (d.getMonth()+0.5)/12;
+  const kIni = Math.floor((anoFrac(de) - 2000) * 12.3685) - 2;
+  const kFim = Math.ceil((anoFrac(ate) - 2000) * 12.3685) + 2;
+  const out = [];
+  for (let k0 = kIni; k0 <= kFim; k0++) for (let q = 0; q < 4; q++) {
+    const k = k0 + q/4, T = k/1236.85;
+    let jde = 2451550.09766 + 29.530588861*k + 0.00015437*T*T - 0.00000015*T*T*T + 0.00000000073*T*T*T*T;
+    const E = 1 - 0.002516*T - 0.0000074*T*T;
+    const M = 2.5534 + 29.1053567*k - 0.0000014*T*T - 0.00000011*T*T*T;
+    const Mp = 201.5643 + 385.81693528*k + 0.0107582*T*T + 0.00001238*T*T*T - 0.000000058*T*T*T*T;
+    const F = 160.7108 + 390.67050284*k - 0.0016118*T*T - 0.00000227*T*T*T + 0.000000011*T*T*T*T;
+    const Om = 124.7746 - 1.56375588*k + 0.0020672*T*T + 0.00000215*T*T*T;
+    if (q === 0 || q === 2) {
+      const c = q === 0 ? [-0.40720,0.17241,0.01608,0.01039,0.00739,-0.00514,0.00208] : [-0.40614,0.17302,0.01614,0.01043,0.00734,-0.00515,0.00209];
+      jde += c[0]*sen(Mp) + c[1]*E*sen(M) + c[2]*sen(2*Mp) + c[3]*sen(2*F) + c[4]*E*sen(Mp-M) + c[5]*E*sen(Mp+M) + c[6]*E*E*sen(2*M)
+        - 0.00111*sen(Mp-2*F) - 0.00057*sen(Mp+2*F) + 0.00056*E*sen(2*Mp+M) - 0.00042*sen(3*Mp) + 0.00042*E*sen(M+2*F)
+        + 0.00038*E*sen(M-2*F) - 0.00024*E*sen(2*Mp-M) - 0.00017*sen(Om);
+    } else {
+      jde += -0.62801*sen(Mp) + 0.17172*E*sen(M) - 0.01183*E*sen(Mp+M) + 0.00862*sen(2*Mp) + 0.00804*sen(2*F)
+        + 0.00454*E*sen(Mp-M) + 0.00204*E*E*sen(2*M) - 0.0018*sen(Mp-2*F) - 0.0007*sen(Mp+2*F) - 0.0004*sen(3*Mp)
+        - 0.00034*E*sen(2*Mp-M) + 0.00032*E*sen(M+2*F) + 0.00032*E*sen(M-2*F) - 0.00028*E*E*sen(Mp+2*M);
+      const W = 0.00306 - 0.00038*E*cos(M) + 0.00026*cos(Mp) - 0.00002*cos(Mp-M) + 0.00002*cos(Mp+M) + 0.00002*cos(2*F);
+      jde += q === 1 ? W : -W;
+    }
+    const brt = new Date((jde - 2440587.5)*86400000 - 3*3600000);   // UTC−3
+    const data = new Date(brt.getUTCFullYear(), brt.getUTCMonth(), brt.getUTCDate());
+    if (data >= de && data <= ate) out.push({ data, fase: FASES_LUA[q], hora: brt.toISOString().slice(11,16) });
+  }
+  return out.sort((a,b) => a.data - b.data);
+}
+
+const isoDia = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+const brDia = d => `${String(d.getDate()).padStart(2,"0")}/${String(d.getMonth()+1).padStart(2,"0")}/${d.getFullYear()}`;
+
+// Chuva de uma safra cruzada com as fases da lua, sempre pela MÉDIA dos lotes (o dia em que um
+// lote não tem lançamento conta 0 mm nele). Cada fase vale do dia em que começa até a véspera da
+// próxima — "semana de lua". `previsto` é {aaaa-mm-dd: mm} da previsão do tempo, ou null.
+function analiseChuvaPorLua(recs, previsto) {
+  const validos = recs.map(r => ({ d: parseDataBR(r.data), lote: r.lote, mm: Number(r.mm)||0 })).filter(r => r.d);
+  if (!validos.length) return null;
+  const lotes = Array.from(new Set(validos.map(r => r.lote)));
+  const n = lotes.length;
+  const somaDia = {};
+  validos.forEach(r => { const k = isoDia(r.d); somaDia[k] = (somaDia[k]||0) + r.mm; });
+  const primeira = new Date(Math.min(...validos.map(r => r.d)));
+  const ultima = new Date(Math.max(...validos.map(r => r.d)));
+  const hoje = new Date(); hoje.setHours(0,0,0,0);
+  const inicio = new Date(primeira.getFullYear(), primeira.getMonth(), 1);
+  // Até hoje, se o último lançamento é recente (dias sem chuva no fim também contam); senão, até o último.
+  const fim = (hoje >= ultima && (hoje - ultima) <= 45*86400000) ? hoje : ultima;
+  const fases = fasesDaLua(new Date(inicio.getTime() - 9*86400000), new Date(fim.getTime() + 9*86400000));
+  const temPrev = !!previsto && Object.keys(previsto).length > 0;
+  const dias = [];
+  for (let d = new Date(inicio); d <= fim; d.setDate(d.getDate()+1)) {
+    const k = isoDia(d);
+    const fase = [...fases].reverse().find(f => f.data <= d);
+    dias.push({ data: new Date(d), iso: k, media: (somaDia[k]||0)/n, fase: fase ? fase.fase : "", previsto: temPrev && previsto[k] != null ? Number(previsto[k]) : null });
+  }
+  const semanas = [];
+  fases.forEach((f, i) => {
+    const prox = fases[i+1];
+    const ini = f.data < inicio ? inicio : f.data;
+    const fimF = prox ? new Date(prox.data.getTime() - 86400000) : fim;
+    const fimS = fimF > fim ? fim : fimF;
+    if (fimS < inicio || ini > fim || !prox) return;
+    const ds = dias.filter(x => x.data >= ini && x.data <= fimS);
+    const prevs = ds.filter(x => x.previsto != null);
+    semanas.push({ fase: f.fase, comeca: f.data, ini, fim: fimS, dias: ds.length, diasChuva: ds.filter(x => x.media > 0).length,
+      media: ds.reduce((a,x) => a + x.media, 0), previsto: prevs.length ? prevs.reduce((a,x) => a + x.previsto, 0) : null });
+  });
+  const total = dias.reduce((a,x) => a + x.media, 0);
+  const porFase = FASES_LUA.map(fase => {
+    const ss = semanas.filter(s => s.fase === fase);
+    const media = ss.reduce((a,s) => a + s.media, 0);
+    const pv = ss.filter(s => s.previsto != null);
+    return { fase, semanas: ss.length, media, pct: total ? media/total : 0, previsto: pv.length ? pv.reduce((a,s) => a + s.previsto, 0) : null };
+  });
+  return { lotes, inicio, fim, dias, semanas, porFase, total, fases: fases.filter(f => f.data >= inicio && f.data <= fim), temPrev,
+    totalPrevisto: temPrev ? dias.reduce((a,x) => a + (x.previsto||0), 0) : null };
+}
+
+const COR_FASE_LUA = { Nova:"455A64", Crescente:"1565C0", Cheia:"E0A100", Minguante:"6A1B9A" };
+const ICONE_FASE_LUA = { Nova:"🌑", Crescente:"🌓", Cheia:"🌕", Minguante:"🌗" };
+
+// Planilha da análise por lua: semana a semana, total por fase, dia a dia e o calendário da lua.
+function exportarChuvaPorLuaXlsx(a, safra, local) {
+  safra = /^safra\b/i.test(String(safra).trim()) ? String(safra).trim().replace(/^safra\s*/i, "") : safra;
+  const cel = (r,c) => XLSX.utils.encode_cell({r,c});
+  const r1 = x => x == null ? "" : Math.round(x*10)/10;
+  const faixa = `${brDia(a.inicio)} a ${brDia(a.fim)} · média de ${a.lotes.length} lote${a.lotes.length===1?"":"s"} (${a.lotes.join(", ")})`;
+  const fonte = a.temPrev ? `Previsão: Open-Meteo, previsão do próprio dia${local ? ` (${local.lat.toFixed(3)}, ${local.lon.toFixed(3)})` : ""}.` : "";
+  const montar = (titulo, cab, linhas, numCols, linhaTotal) => {
+    const aoa = [[titulo],[faixa + (fonte ? " · " + fonte : "")],[], cab, ...linhas];
+    if (linhaTotal) aoa.push(linhaTotal);
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    ws["!merges"] = [0,1].map(r => ({ s:{r,c:0}, e:{r,c:cab.length-1} }));
+    ws["!cols"] = cab.map((h,i) => ({ wch: i===0 ? 14 : Math.max(12, String(h).length+2) }));
+    ws[cel(0,0)].s = { fill:{patternType:"solid",fgColor:{rgb:XLS_VERDE_ESC}}, font:{bold:true,sz:14,color:{rgb:"FFFFFF"}}, alignment:{horizontal:"center"} };
+    ws[cel(1,0)].s = { fill:{patternType:"solid",fgColor:{rgb:XLS_VERDE}}, font:{sz:9,color:{rgb:"D7EBD9"}}, alignment:{horizontal:"center",wrapText:true} };
+    ws["!rows"] = [{hpt:24},{hpt:28}];
+    cab.forEach((_,c) => { ws[cel(3,c)].s = { fill:{patternType:"solid",fgColor:{rgb:XLS_VERDE}}, font:{bold:true,sz:10,color:{rgb:"FFFFFF"}}, border:xlsBordas(), alignment:{horizontal:"center",vertical:"center",wrapText:true} }; });
+    const nLin = linhas.length + (linhaTotal ? 1 : 0);
+    for (let i = 0; i < nLin; i++) cab.forEach((_,c) => {
+      const k = cel(4+i,c); if (!ws[k]) ws[k] = {t:"s", v:""};
+      const ehTotal = linhaTotal && i === linhas.length;
+      const fase = !ehTotal && c === 0 ? linhas[i][0] : null;
+      ws[k].s = { fill:{patternType:"solid",fgColor:{rgb: ehTotal ? "E8F0E9" : (i%2 ? "F7F9F7" : "FFFFFF")}}, border:xlsBordas(),
+        font:{ sz:10, bold: ehTotal || !!COR_FASE_LUA[fase], color:{rgb: COR_FASE_LUA[fase] || "222222"} },
+        alignment:{ horizontal: c < (cab.length - numCols) ? "left" : "right" } };
+      if (c >= cab.length - numCols && typeof ws[k].v === "number") ws[k].z = "0.0";
+    });
+    return ws;
+  };
+  const wb = XLSX.utils.book_new();
+  const cP = a.temPrev ? ["Previsto (mm)","Diferença (mm)"] : [];
+  const dif = (real, prev) => prev == null ? "" : r1(real - prev);
+  XLSX.utils.book_append_sheet(wb, montar(`Chuva por lua, semana a semana — Safra ${safra}`,
+    ["Fase da lua","Começa em","Período","Dias com chuva","Choveu (mm)", ...cP],
+    a.semanas.map(s => [s.fase, brDia(s.comeca), `${brDia(s.ini)} a ${brDia(s.fim)}`, s.diasChuva, r1(s.media), ...(a.temPrev ? [r1(s.previsto), dif(s.media, s.previsto)] : [])]),
+    2 + cP.length, ["TOTAL","","", a.semanas.reduce((x,s)=>x+s.diasChuva,0), r1(a.total), ...(a.temPrev ? [r1(a.totalPrevisto), dif(a.total, a.totalPrevisto)] : [])]), "Por lua (semana a semana)");
+  XLSX.utils.book_append_sheet(wb, montar(`Quanto choveu em cada fase da lua — Safra ${safra}`,
+    ["Fase da lua","Nº de semanas","Choveu (mm)","% da chuva", ...(a.temPrev ? ["Previsto (mm)"] : [])],
+    a.porFase.map(f => [f.fase, f.semanas, r1(f.media), Math.round(f.pct*100) + "%", ...(a.temPrev ? [r1(f.previsto)] : [])]),
+    2 + (a.temPrev ? 1 : 0), null), "Total por fase");
+  const diasCom = a.dias.filter(d => d.media > 0 || (d.previsto||0) > 0);
+  XLSX.utils.book_append_sheet(wb, montar(`Chuva dia a dia, com a fase da lua — Safra ${safra}`,
+    ["Data","Fase da lua","Choveu (mm)", ...cP],
+    diasCom.map(d => [brDia(d.data), d.fase, r1(d.media), ...(a.temPrev ? [r1(d.previsto), dif(d.media, d.previsto)] : [])]),
+    1 + cP.length, null), "Dia a dia");
+  XLSX.utils.book_append_sheet(wb, montar("Calendário da lua (horário de Brasília)", ["Fase","Começa em","Hora"],
+    a.fases.map(f => [f.fase, brDia(f.data), f.hora]), 0, null), "Calendário da lua");
+  XLSX.writeFile(wb, `Chuva_por_Lua_Safra_${safra}`.replace(/[\/\\ ]/g,"-") + ".xlsx");
+}
+
+// Previsão do tempo guardada pelo Open-Meteo (previsão do próprio dia, modelo "best match"),
+// somada por dia no fuso de Brasília. Devolve {aaaa-mm-dd: mm}.
+async function buscarPrevisaoChuva(lat, lon, de, ate) {
+  const url = `https://historical-forecast-api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}`
+    + `&start_date=${isoDia(de)}&end_date=${isoDia(ate)}&daily=precipitation_sum&timezone=America%2FSao_Paulo`;
+  const resp = await fetch(url);
+  const j = await resp.json().catch(() => ({}));
+  if (!resp.ok || !j.daily) throw new Error(j.reason || `o serviço de previsão respondeu ${resp.status}`);
+  const out = {};
+  (j.daily.time||[]).forEach((t,i) => { const v = j.daily.precipitation_sum[i]; if (v != null) out[t] = v; });
+  return out;
+}
+
+// Lê "-17.79, -50.92" (copiado do Google Maps) ou "-17,79 -50,92".
+function lerCoordenadas(txt) {
+  const nums = String(txt||"").match(/-?\d+(?:[.,]\d+)?/g);
+  if (!nums || nums.length < 2) return null;
+  const [lat, lon] = nums.slice(0,2).map(x => parseFloat(x.replace(",", ".")));
+  return Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? { lat, lon } : null;
 }
 
 function loadLS(key, def) { try { const r=localStorage.getItem(key); return r?JSON.parse(r):def; } catch { return def; } }
@@ -4272,6 +4432,11 @@ function App() {
   const [newChuva, setNewChuva] = useState({data:"",mm:"",obs:""});
   const [chuvaSubmitError, setChuvaSubmitError] = useState("");
   const [novoLoteChuvaNome, setNovoLoteChuvaNome] = useState("");
+  // Local da fazenda pra buscar a previsão do tempo (fica no aparelho) e a previsão já buscada.
+  const [localFazenda, setLocalFazenda] = useState(() => loadLS("gcagro_local_fazenda", null));
+  useEffect(() => { saveLS("gcagro_local_fazenda", localFazenda); }, [localFazenda]);
+  const [coordTexto, setCoordTexto] = useState("");
+  const [previsaoChuva, setPrevisaoChuva] = useState({ chave:"", dados:null, erro:"", carregando:false });
 
   // ── Estoque de Peças (controle de peças do almoxarifado) ──
   const [pecasRecords, setPecasRecords] = useState(() => loadLS(KEY_ESTOQUE_PECAS, []));
@@ -8312,6 +8477,31 @@ function App() {
         });
         const maxMmDia = Math.max(...diasOrdenados.map(r=>r.mm||0), 1);
 
+        // Chuva por lua: média dos lotes da safra, de 1º do mês da primeira chuva até hoje.
+        const recsSafraChuva = chuvaRecords.filter(r=>r.safra===chuvaSafraSel);
+        const chavePrev = localFazenda ? `${chuvaSafraSel}|${localFazenda.lat}|${localFazenda.lon}` : "";
+        const prevValida = previsaoChuva.chave === chavePrev && previsaoChuva.dados ? previsaoChuva.dados : null;
+        const analiseLua = analiseChuvaPorLua(recsSafraChuva, prevValida);
+        const buscarPrevisao = async () => {
+          if (!localFazenda || !analiseLua) return;
+          setPrevisaoChuva({ chave:chavePrev, dados:null, erro:"", carregando:true });
+          try {
+            const dados = await buscarPrevisaoChuva(localFazenda.lat, localFazenda.lon, analiseLua.inicio, analiseLua.fim);
+            setPrevisaoChuva({ chave:chavePrev, dados, erro:"", carregando:false });
+          } catch (e) {
+            setPrevisaoChuva({ chave:chavePrev, dados:null, erro:`Não deu pra buscar a previsão: ${e.message}. Confira a internet e tente de novo.`, carregando:false });
+          }
+        };
+        const usarLocalAtual = () => {
+          if (!navigator.geolocation) { setPrevisaoChuva(p=>({...p, erro:"Este aparelho não informa a localização. Cole as coordenadas do Google Maps."})); return; }
+          navigator.geolocation.getCurrentPosition(
+            pos => { setLocalFazenda({ lat:+pos.coords.latitude.toFixed(4), lon:+pos.coords.longitude.toFixed(4) }); setPrevisaoChuva({ chave:"", dados:null, erro:"", carregando:false }); },
+            () => setPrevisaoChuva(p=>({...p, erro:"A localização não foi liberada. Cole as coordenadas do Google Maps."})),
+            { enableHighAccuracy:false, timeout:15000 });
+        };
+        const maxSemanaLua = analiseLua ? Math.max(1, ...analiseLua.semanas.map(s=>Math.max(s.media, s.previsto||0))) : 1;
+        const corFase = f => "#" + (COR_FASE_LUA[f] || "555555");
+
         return (
           <div style={{padding:"16px"}}>
             <div style={{display:"flex",alignItems:"center",gap:6,marginBottom:14,fontSize:13,flexWrap:"wrap"}}>
@@ -8426,6 +8616,99 @@ function App() {
                       <div style={{fontSize:14,fontWeight:800,color:"#01579b"}}>{fmtN(m.total,1)}</div>
                     </div>
                   ))}
+                </div>
+              </div>
+            )}
+
+            {analiseLua && (
+              <div data-chuva-lua style={{background:"#fff",borderRadius:10,padding:"14px 18px",boxShadow:"0 1px 4px rgba(0,0,0,0.08)",marginTop:16}}>
+                <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:10,flexWrap:"wrap",marginBottom:4}}>
+                  <div>
+                    <div style={{fontWeight:700,fontSize:13,color:"#0277bd"}}>🌙 Chuva por fase da lua</div>
+                    <div style={{fontSize:11,color:"#888",marginTop:2}}>
+                      {brDia(analiseLua.inicio)} a {brDia(analiseLua.fim)} · média dos {analiseLua.lotes.length} lotes ({analiseLua.lotes.join(", ")}) · total {fmtN(analiseLua.total,1)} mm
+                    </div>
+                  </div>
+                  <button data-exportar-chuva-lua onClick={()=>exportarChuvaPorLuaXlsx(analiseLua, chuvaSafraSel, prevValida ? localFazenda : null)}
+                    style={{padding:"7px 14px",background:"#1A5C2E",color:"#fff",border:"none",borderRadius:6,fontSize:12,cursor:"pointer",fontWeight:600}}>⬇ Exportar Excel</button>
+                </div>
+                <div style={{fontSize:10,color:"#aaa",marginBottom:12}}>Cada fase vale do dia em que começa até a véspera da próxima (horário de Brasília). Dia sem lançamento num lote conta 0 mm nele.</div>
+
+                <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(130px,1fr))",gap:8,marginBottom:14}}>
+                  {analiseLua.porFase.map(f=>(
+                    <div key={f.fase} data-fase-total={f.fase} style={{border:`1px solid ${corFase(f.fase)}33`,borderRadius:8,padding:"8px 10px"}}>
+                      <div style={{fontSize:11,fontWeight:700,color:corFase(f.fase)}}>{ICONE_FASE_LUA[f.fase]} {f.fase}</div>
+                      <div style={{fontSize:17,fontWeight:800,color:"#01579b",fontVariantNumeric:"tabular-nums"}}>{fmtN(f.media,1)} mm</div>
+                      <div style={{fontSize:10,color:"#888"}}>{Math.round(f.pct*100)}% da chuva · {f.semanas} semana{f.semanas===1?"":"s"}</div>
+                      {f.previsto!=null && <div style={{fontSize:10,color:"#E65100"}}>previsto {fmtN(f.previsto,1)} mm</div>}
+                    </div>
+                  ))}
+                </div>
+
+                <div style={{overflowX:"auto"}}>
+                  <table data-chuva-lua-semanas style={{width:"100%",borderCollapse:"collapse",fontSize:12,fontVariantNumeric:"tabular-nums"}}>
+                    <thead>
+                      <tr style={{background:"#e1f5fe"}}>
+                        {["Lua","Período","Dias c/ chuva","Choveu (mm)", ...(prevValida?["Previsto (mm)","Diferença"]:[]), ""].map((h,i)=>(
+                          <th key={i} style={{padding:"6px 8px",textAlign:i>=2&&h?"right":"left",color:"#0277bd",fontSize:10,letterSpacing:0.5,textTransform:"uppercase",whiteSpace:"nowrap"}}>{h}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {analiseLua.semanas.map((s,i)=>{
+                        const d = s.previsto!=null ? s.media - s.previsto : null;
+                        return (
+                          <tr key={i} style={{borderTop:"1px solid #eee"}}>
+                            <td style={{padding:"5px 8px",fontWeight:700,color:corFase(s.fase),whiteSpace:"nowrap"}}>{ICONE_FASE_LUA[s.fase]} {s.fase}</td>
+                            <td style={{padding:"5px 8px",color:"#666",whiteSpace:"nowrap"}}>{brDia(s.ini).slice(0,5)} a {brDia(s.fim).slice(0,5)}</td>
+                            <td style={{padding:"5px 8px",textAlign:"right",color:"#666"}}>{s.diasChuva}</td>
+                            <td style={{padding:"5px 8px",textAlign:"right",fontWeight:700,color:"#01579b"}}>{fmtN(s.media,1)}</td>
+                            {prevValida && <td style={{padding:"5px 8px",textAlign:"right",color:"#E65100"}}>{s.previsto==null?"—":fmtN(s.previsto,1)}</td>}
+                            {prevValida && <td style={{padding:"5px 8px",textAlign:"right",color:d==null?"#aaa":d>=0?"#2e7d32":"#c62828"}}>{d==null?"—":(d>0?"+":"")+fmtN(d,1)}</td>}
+                            <td style={{padding:"5px 8px",minWidth:110}}>
+                              <div style={{height:7,width:`${Math.round(s.media/maxSemanaLua*100)}%`,background:corFase(s.fase),borderRadius:4,opacity:0.8}}/>
+                              {s.previsto!=null && <div style={{height:4,marginTop:2,width:`${Math.round(s.previsto/maxSemanaLua*100)}%`,background:"#FFB74D",borderRadius:4}}/>}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                      <tr style={{borderTop:"2px solid #b3e5fc",fontWeight:800}}>
+                        <td style={{padding:"6px 8px"}}>Total</td><td/>
+                        <td style={{padding:"6px 8px",textAlign:"right"}}>{analiseLua.semanas.reduce((a,s)=>a+s.diasChuva,0)}</td>
+                        <td style={{padding:"6px 8px",textAlign:"right",color:"#01579b"}}>{fmtN(analiseLua.total,1)}</td>
+                        {prevValida && <td style={{padding:"6px 8px",textAlign:"right",color:"#E65100"}}>{fmtN(analiseLua.totalPrevisto,1)}</td>}
+                        {prevValida && <td style={{padding:"6px 8px",textAlign:"right"}}>{(analiseLua.total-analiseLua.totalPrevisto>0?"+":"")+fmtN(analiseLua.total-analiseLua.totalPrevisto,1)}</td>}
+                        <td/>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+
+                <div data-previsao-chuva style={{marginTop:14,paddingTop:12,borderTop:"1px dashed #ddd"}}>
+                  <div style={{fontSize:12,fontWeight:700,color:"#E65100",marginBottom:6}}>🌦️ Comparar com a previsão do tempo</div>
+                  {localFazenda ? (
+                    <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
+                      <span style={{fontSize:11,color:"#666"}}>📍 Fazenda em {localFazenda.lat.toFixed(4)}, {localFazenda.lon.toFixed(4)}</span>
+                      <button data-buscar-previsao onClick={buscarPrevisao} disabled={previsaoChuva.carregando}
+                        style={{padding:"6px 12px",background:"#E65100",color:"#fff",border:"none",borderRadius:6,fontSize:11,cursor:"pointer",opacity:previsaoChuva.carregando?0.6:1}}>
+                        {previsaoChuva.carregando ? "Buscando…" : prevValida ? "↻ Buscar de novo" : "Buscar previsão"}</button>
+                      <button onClick={()=>{setLocalFazenda(null);setPrevisaoChuva({chave:"",dados:null,erro:"",carregando:false});}}
+                        style={{padding:"6px 10px",background:"none",border:"1px solid #ddd",color:"#888",borderRadius:6,fontSize:11,cursor:"pointer"}}>Trocar local</button>
+                    </div>
+                  ) : (
+                    <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
+                      <button onClick={usarLocalAtual}
+                        style={{padding:"6px 12px",background:"#fff",border:"1px solid #E65100",color:"#E65100",borderRadius:6,fontSize:11,cursor:"pointer"}}>📍 Usar minha localização (estando na fazenda)</button>
+                      <span style={{fontSize:11,color:"#aaa"}}>ou</span>
+                      <input data-coordenadas placeholder="Coordenadas do Google Maps (ex: -17.79, -50.92)" value={coordTexto} onChange={e=>setCoordTexto(e.target.value)}
+                        style={{flex:"1 1 220px",padding:"6px 10px",fontSize:11,border:"1px solid #ccc",borderRadius:6}}/>
+                      <button onClick={()=>{const c=lerCoordenadas(coordTexto); if(c){setLocalFazenda(c);setCoordTexto("");setPrevisaoChuva({chave:"",dados:null,erro:"",carregando:false});} else setPrevisaoChuva(p=>({...p,erro:"Não entendi as coordenadas. Cole no formato -17.79, -50.92."}));}}
+                        disabled={!coordTexto.trim()}
+                        style={{padding:"6px 12px",background:"#E65100",color:"#fff",border:"none",borderRadius:6,fontSize:11,cursor:"pointer",opacity:coordTexto.trim()?1:0.5}}>Salvar local</button>
+                    </div>
+                  )}
+                  {previsaoChuva.erro && <div style={{fontSize:11,color:"#c62828",marginTop:6}}>⚠ {previsaoChuva.erro}</div>}
+                  <div style={{fontSize:10,color:"#aaa",marginTop:6}}>A previsão vem do Open-Meteo, serviço aberto que guarda as previsões passadas (o YR.no não guarda): é a chuva que o modelo previa para cada dia, no ponto da fazenda. O local fica salvo neste aparelho.</div>
                 </div>
               </div>
             )}
