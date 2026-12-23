@@ -337,7 +337,7 @@ function revendasDoFornecedor(str) {
 // Carimbo da versão publicada. Aparece ao lado do nome do app, pequeno. Serve pra saber, olhando
 // a tela, se o navegador já pegou a versão nova — sem isso qualquer "não mudou nada aqui" vira
 // adivinhação entre bug de verdade e página velha em cache. Atualizar a cada publicação.
-const VERSAO_APP = "23/12 · 1";
+const VERSAO_APP = "23/12 · 2";
 // O acento pode vir de dois jeitos: "é" numa letra só, ou "e" + acento separado (comum em texto
 // colado de PDF ou do celular). Na tela são idênticos, mas sem o normalize("NFD") o segundo
 // jeito não era reconhecido e o mesmo produto aparecia duas vezes ("Sulfato de Magnésio").
@@ -1361,15 +1361,19 @@ function exportarChuvaPorLuaXlsx(a, safra, local) {
   const r1 = x => x == null ? "" : Math.round(x*10)/10;
   const faixa = `${brDia(a.inicio)} a ${brDia(a.fim)} · média de ${a.lotes.length} lote${a.lotes.length===1?"":"s"} (${a.lotes.join(", ")})`;
   const fonte = a.temPrev ? `Previsão: Open-Meteo, previsão do próprio dia${local ? ` (${local.lat.toFixed(3)}, ${local.lon.toFixed(3)})` : ""}.` : "";
-  const montar = (titulo, cab, linhas, numCols, linhaTotal) => {
+  const montar = (titulo, cab, linhas, numCols, linhaTotal, larguras) => {
     const aoa = [[titulo],[faixa + (fonte ? " · " + fonte : "")],[], cab, ...linhas];
     if (linhaTotal) aoa.push(linhaTotal);
     const ws = XLSX.utils.aoa_to_sheet(aoa);
     ws["!merges"] = [0,1].map(r => ({ s:{r,c:0}, e:{r,c:cab.length-1} }));
-    ws["!cols"] = cab.map((h,i) => ({ wch: i===0 ? 14 : Math.max(12, String(h).length+2) }));
+    // Colunas largas o bastante pra tabela ocupar a mesma largura do título (no mínimo ~100
+    // caracteres), sem cortar o período nem o subtítulo.
+    const base = cab.map((h,i) => (larguras && larguras[i]) || Math.max(13, String(h).length+3));
+    const soma = base.reduce((x,y)=>x+y,0), alvo = Math.max(soma, 100);
+    ws["!cols"] = base.map(w => ({ wch: Math.round(w * alvo / soma) }));
     ws[cel(0,0)].s = { fill:{patternType:"solid",fgColor:{rgb:XLS_VERDE_ESC}}, font:{bold:true,sz:14,color:{rgb:"FFFFFF"}}, alignment:{horizontal:"center"} };
     ws[cel(1,0)].s = { fill:{patternType:"solid",fgColor:{rgb:XLS_VERDE}}, font:{sz:9,color:{rgb:"D7EBD9"}}, alignment:{horizontal:"center",wrapText:true} };
-    ws["!rows"] = [{hpt:24},{hpt:28}];
+    ws["!rows"] = [{hpt:26},{hpt:30}];
     cab.forEach((_,c) => { ws[cel(3,c)].s = { fill:{patternType:"solid",fgColor:{rgb:XLS_VERDE}}, font:{bold:true,sz:10,color:{rgb:"FFFFFF"}}, border:xlsBordas(), alignment:{horizontal:"center",vertical:"center",wrapText:true} }; });
     const nLin = linhas.length + (linhaTotal ? 1 : 0);
     for (let i = 0; i < nLin; i++) cab.forEach((_,c) => {
@@ -1379,7 +1383,7 @@ function exportarChuvaPorLuaXlsx(a, safra, local) {
       ws[k].s = { fill:{patternType:"solid",fgColor:{rgb: ehTotal ? "E8F0E9" : (i%2 ? "F7F9F7" : "FFFFFF")}}, border:xlsBordas(),
         font:{ sz:10, bold: ehTotal || !!COR_FASE_LUA[fase], color:{rgb: COR_FASE_LUA[fase] || "222222"} },
         alignment:{ horizontal: c < (cab.length - numCols) ? "left" : "right" } };
-      if (c >= cab.length - numCols && typeof ws[k].v === "number") ws[k].z = "0.0";
+      if (c >= cab.length - numCols && typeof ws[k].v === "number") ws[k].z = /^(Dias|Nº)/.test(cab[c]) ? "0" : "0.0";
     });
     return ws;
   };
@@ -1389,7 +1393,8 @@ function exportarChuvaPorLuaXlsx(a, safra, local) {
   XLSX.utils.book_append_sheet(wb, montar(`Chuva por lua, semana a semana — Safra ${safra}`,
     ["Fase da lua","Começa em","Período","Dias com chuva","Choveu (mm)", ...cP],
     a.semanas.map(s => [s.fase, brDia(s.comeca), `${brDia(s.ini)} a ${brDia(s.fim)}`, s.diasChuva, r1(s.media), ...(a.temPrev ? [r1(s.previsto), dif(s.media, s.previsto)] : [])]),
-    2 + cP.length, ["TOTAL","","", a.semanas.reduce((x,s)=>x+s.diasChuva,0), r1(a.total), ...(a.temPrev ? [r1(a.totalPrevisto), dif(a.total, a.totalPrevisto)] : [])]), "Por lua (semana a semana)");
+    2 + cP.length, ["TOTAL","","", a.semanas.reduce((x,s)=>x+s.diasChuva,0), r1(a.total), ...(a.temPrev ? [r1(a.totalPrevisto), dif(a.total, a.totalPrevisto)] : [])],
+    [14, 13, 26, 15, 14, 15, 15]), "Por lua (semana a semana)");
   XLSX.utils.book_append_sheet(wb, montar(`Quanto choveu em cada fase da lua — Safra ${safra}`,
     ["Fase da lua","Nº de semanas","Choveu (mm)","% da chuva", ...(a.temPrev ? ["Previsto (mm)"] : [])],
     a.porFase.map(f => [f.fase, f.semanas, r1(f.media), Math.round(f.pct*100) + "%", ...(a.temPrev ? [r1(f.previsto)] : [])]),
