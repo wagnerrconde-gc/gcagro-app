@@ -337,7 +337,7 @@ function revendasDoFornecedor(str) {
 // Carimbo da versão publicada. Aparece ao lado do nome do app, pequeno. Serve pra saber, olhando
 // a tela, se o navegador já pegou a versão nova — sem isso qualquer "não mudou nada aqui" vira
 // adivinhação entre bug de verdade e página velha em cache. Atualizar a cada publicação.
-const VERSAO_APP = "29/12 · 3";
+const VERSAO_APP = "29/12 · 4";
 // O acento pode vir de dois jeitos: "é" numa letra só, ou "e" + acento separado (comum em texto
 // colado de PDF ou do celular). Na tela são idênticos, mas sem o normalize("NFD") o segundo
 // jeito não era reconhecido e o mesmo produto aparecia duas vezes ("Sulfato de Magnésio").
@@ -6922,20 +6922,20 @@ function App() {
 
   const MAIN_TABS = [
     { id:"dashboard",      label:"Dashboard",           icon:"grid", group:null },
-    { id:"prog_verao",     label:"Verão",                icon:"sprout", group:"Programação" },
-    { id:"prog_inv",       label:"Inverno",               icon:"wheat", group:"Programação" },
     { id:"resumo_verao",   label:"Resumo Verão",          icon:"trend", group:"Resumos" },
     { id:"resumo_inv",     label:"Resumo Inverno",        icon:"trend", group:"Resumos" },
+    { id:"prog_verao",     label:"Verão",                icon:"sprout", group:"Programação" },
+    { id:"prog_inv",       label:"Inverno",               icon:"wheat", group:"Programação" },
+    { id:"plan_verao",     label:"Plano Verão",           icon:"map", group:"Planejamento" },
+    { id:"plan_inv",       label:"Plano Inverno",         icon:"map", group:"Planejamento" },
+    { id:"ts_verao",       label:"TS / Kit Sulco Verão",  icon:"wheat", group:"Planejamento" },
+    { id:"ts_inv",         label:"TS / Kit Sulco Inverno",icon:"wheat", group:"Planejamento" },
     { id:"cot_verao_adub", label:"Cot. Adub. Verão",      icon:"sprout", group:"Cotação" },
     { id:"cot_verao_sem",  label:"Cot. Sementes Verão",   icon:"wheat", group:"Cotação" },
     { id:"cot_verao_ins",  label:"Cot. Insumos Verão",    icon:"coin", group:"Cotação" },
     { id:"cot_inv_adub",   label:"Cot. Adub. Inverno",    icon:"sprout", group:"Cotação" },
     { id:"cot_inv_sem",    label:"Cot. Sementes Inverno", icon:"wheat", group:"Cotação" },
     { id:"cot_inv_ins",    label:"Cot. Insumos Inverno",  icon:"coin", group:"Cotação" },
-    { id:"plan_verao",     label:"Plano Verão",           icon:"map", group:"Planejamento" },
-    { id:"plan_inv",       label:"Plano Inverno",         icon:"map", group:"Planejamento" },
-    { id:"ts_verao",       label:"TS / Kit Sulco Verão",  icon:"wheat", group:"Planejamento" },
-    { id:"ts_inv",         label:"TS / Kit Sulco Inverno",icon:"wheat", group:"Planejamento" },
     { id:"colheita",       label:"Colheita",              icon:"wheat", group:null },
     { id:"vendas",         label:"Vendas",                icon:"trend", group:null },
     { id:"compras",        label:"Compras",               icon:"cart", group:null },
@@ -7307,10 +7307,14 @@ function App() {
         const pctInverno = 100-pctVerao;
 
         const NAV_CARDS = [
+          { id:"resumo_verao",label:"Resumo Verão",          icon:"trend",   color:"#1a5c2e", group:"Resumos" },
+          { id:"resumo_inv",  label:"Resumo Inverno",        icon:"trend",   color:"#9c6b1f", group:"Resumos" },
           { id:"prog_verao",  label:"Programação Verão",     icon:"sprout",  color:"#1a5c2e", group:"Programação" },
           { id:"prog_inv",    label:"Programação Inverno",   icon:"wheat",   color:"#9c6b1f", group:"Programação" },
           { id:"plan_verao",  label:"Planejamento Verão",    icon:"map",     color:"#1565C0", group:"Planejamento" },
           { id:"plan_inv",    label:"Planejamento Inverno",  icon:"map",     color:"#1565C0", group:"Planejamento" },
+          { id:"ts_verao",    label:"TS / Kit Sulco Verão",  icon:"wheat",   color:"#1a5c2e", group:"Planejamento" },
+          { id:"ts_inv",      label:"TS / Kit Sulco Inverno",icon:"wheat",   color:"#9c6b1f", group:"Planejamento" },
           { id:"colheita",    label:"Colheita",              icon:"wheat",   color:"#2e7d32", group:"Operação" },
           { id:"vendas",      label:"Vendas",                icon:"trend",   color:"#1565C0", group:"Operação" },
           { id:"compras",     label:"Compras",               icon:"cart",    color:"#00695c", group:"Operação" },
@@ -7323,7 +7327,7 @@ function App() {
           { id:"safras",      label:"Safras",                icon:"folder",  color:"#37474f", group:"Registros" },
           { id:"backup",      label:"Backup",                icon:"save",    color:"#455a64", group:"Registros" },
         ];
-        const NAV_GROUPS = ["Programação","Planejamento","Operação","Financeiro","Registros"]
+        const NAV_GROUPS = ["Resumos","Programação","Planejamento","Operação","Financeiro","Registros"]
           .map(group=>({ group, items: NAV_CARDS.filter(nc=>nc.group===group) }));
 
         const CARD = {background:"#fff",border:"1px solid #e0e4d6",borderRadius:10,boxShadow:"0 1px 2px rgba(18,24,15,0.05), 0 10px 26px -16px rgba(18,24,15,0.22)"};
