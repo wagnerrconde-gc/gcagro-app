@@ -337,7 +337,7 @@ function revendasDoFornecedor(str) {
 // Carimbo da versão publicada. Aparece ao lado do nome do app, pequeno. Serve pra saber, olhando
 // a tela, se o navegador já pegou a versão nova — sem isso qualquer "não mudou nada aqui" vira
 // adivinhação entre bug de verdade e página velha em cache. Atualizar a cada publicação.
-const VERSAO_APP = "29/12 · 1";
+const VERSAO_APP = "29/12 · 2";
 // O acento pode vir de dois jeitos: "é" numa letra só, ou "e" + acento separado (comum em texto
 // colado de PDF ou do celular). Na tela são idênticos, mas sem o normalize("NFD") o segundo
 // jeito não era reconhecido e o mesmo produto aparecia duas vezes ("Sulfato de Magnésio").
@@ -8656,20 +8656,19 @@ function App() {
 
             <div data-chuva-voz style={{background:"#fff",borderRadius:10,padding:"12px 16px",boxShadow:"0 1px 4px rgba(0,0,0,0.08)",marginBottom:14,border:"1px solid #b3e5fc"}}>
               <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",marginBottom:6}}>
-                <div style={{fontWeight:700,fontSize:13,color:"#0277bd",flex:"1 1 auto"}}>🎤 Lançar chuva por voz</div>
+                <div style={{fontWeight:700,fontSize:13,color:"#0277bd",flex:"1 1 auto"}}>Lançar chuva</div>
                 {SpeechRec && (
-                  <button data-voz-falar onClick={vozOuvindo ? pararDeOuvir : comecarAOuvir}
-                    style={{padding:"7px 14px",background:vozOuvindo?"#c62828":"#0288D1",color:"#fff",border:"none",borderRadius:20,fontSize:12,cursor:"pointer",fontWeight:700}}>
-                    {vozOuvindo ? "⏹ Parar" : "🎤 Falar"}</button>
+                  <button data-voz-falar onClick={vozOuvindo ? pararDeOuvir : comecarAOuvir} title={vozOuvindo ? "Parar" : "Falar"}
+                    style={{width:40,height:40,background:vozOuvindo?"#c62828":"#0288D1",color:"#fff",border:"none",borderRadius:"50%",fontSize:18,cursor:"pointer",lineHeight:1}}>
+                    {vozOuvindo ? "⏹" : "🎤"}</button>
                 )}
               </div>
               <textarea data-voz-texto value={vozTexto} onChange={e=>{setVozTexto(e.target.value);setVozPrevia(null);}} rows={2}
-                placeholder='Ex: "Dia 28, lote 11 15 milímetros, lote 13 12, lote 39 20, lote 40 18" ou "hoje 20 mm em todos os lotes"'
+                placeholder="Dia 28, lote 11 15 mm, lote 13 12…"
                 style={{width:"100%",boxSizing:"border-box",padding:"8px 10px",fontSize:12,border:"1px solid #ccc",borderRadius:6,resize:"vertical",fontFamily:"inherit"}}/>
               <div style={{display:"flex",gap:8,alignItems:"center",marginTop:6,flexWrap:"wrap"}}>
                 <button data-voz-ler onClick={lerVoz} disabled={!vozTexto.trim()}
                   style={{padding:"6px 14px",background:"#fff",border:"1px solid #0288D1",color:"#0288D1",borderRadius:6,fontSize:12,cursor:"pointer",fontWeight:600,opacity:vozTexto.trim()?1:0.5}}>Conferir</button>
-                <span style={{fontSize:10,color:"#999"}}>{SpeechRec ? "Toque em Falar, ou use o microfone do teclado." : "Use o microfone do teclado do celular pra ditar."} Nada é gravado antes de você confirmar.</span>
               </div>
               {vozMsg && <div style={{fontSize:11,color:vozMsg.startsWith("✓")?"#2e7d32":"#c62828",marginTop:6,fontWeight:600}}>{vozMsg}</div>}
               {vozPrevia && (
