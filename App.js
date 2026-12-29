@@ -337,7 +337,7 @@ function revendasDoFornecedor(str) {
 // Carimbo da versão publicada. Aparece ao lado do nome do app, pequeno. Serve pra saber, olhando
 // a tela, se o navegador já pegou a versão nova — sem isso qualquer "não mudou nada aqui" vira
 // adivinhação entre bug de verdade e página velha em cache. Atualizar a cada publicação.
-const VERSAO_APP = "29/12 · 2";
+const VERSAO_APP = "29/12 · 3";
 // O acento pode vir de dois jeitos: "é" numa letra só, ou "e" + acento separado (comum em texto
 // colado de PDF ou do celular). Na tela são idênticos, mas sem o normalize("NFD") o segundo
 // jeito não era reconhecido e o mesmo produto aparecia duas vezes ("Sulfato de Magnésio").
@@ -7532,10 +7532,7 @@ function App() {
                 <button onClick={()=>limparIAAutomaticos(true)} title="Apaga o ingrediente ativo de TODOS os produtos desta safra — inclusive os preenchidos pela versão antiga do botão, que não ficaram marcados."
                   style={{padding:"6px 12px",background:"none",border:"1px solid #ef9a9a",borderRadius:6,color:"#c62828",fontSize:11,cursor:"pointer"}}>🧹 Limpar todos os I.A. ({iaPreenchidos})</button>
               )}
-              <button onClick={()=>setShowImportModal(true)} title="Copia os produtos de outra cultura deste mesmo app" style={{padding:"6px 12px",background:"#e3f2fd",border:"none",borderRadius:6,color:"#1565C0",fontSize:11,cursor:"pointer"}}>📥 Importar Produtos</button>
-              <button onClick={()=>{setShowImportProg(true);setImportProgPreview(null);setImportProgErro("");}}
-                title="Importa produtos de uma planilha — por exemplo a programação exportada de outro app"
-                style={{padding:"6px 12px",background:"#ede7f6",border:"none",borderRadius:6,color:"#5e35b1",fontSize:11,cursor:"pointer"}}>📄 Importar planilha</button>
+              <button data-importar onClick={()=>setShowImportModal(true)} title="Importa produtos de outra cultura do app ou de uma planilha" style={{padding:"6px 12px",background:"#e3f2fd",border:"none",borderRadius:6,color:"#1565C0",fontSize:11,cursor:"pointer"}}>📥 Importar</button>
               <button onClick={exportarProgramacaoPlanilha}
                 title="Baixa a programação desta safra (todas as culturas) em planilha, no mesmo formato que a importação entende"
                 style={{padding:"6px 12px",background:"#e8eaf6",border:"none",borderRadius:6,color:"#3949ab",fontSize:11,cursor:"pointer"}}>📤 Exportar planilha</button>
@@ -12050,9 +12047,15 @@ function App() {
         ].filter(o => o.c && typeof o.c === "object");
         return (
           <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.5)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:1000}}>
-            <div style={{background:"#fff",borderRadius:14,padding:"32px",width:440,boxShadow:"0 24px 80px rgba(0,0,0,0.3)"}}>
-              <div style={{fontSize:20,fontWeight:800,color:"#1a3a1a",marginBottom:6}}>📥 Importar Produtos</div>
-              <div style={{fontSize:13,color:"#666",marginBottom:20}}>Escolha de qual cultura (Verão ou Inverno) importar os produtos como base para <strong>{activeCulture}</strong>. Categorias e produtos que ainda não existem aqui são adicionados; o que já existe não é duplicado.</div>
+            <div style={{background:"#fff",borderRadius:14,padding:"24px",width:440,maxWidth:"calc(100vw - 32px)",boxSizing:"border-box",boxShadow:"0 24px 80px rgba(0,0,0,0.3)"}}>
+              <div style={{fontSize:20,fontWeight:800,color:"#1a3a1a",marginBottom:6}}>📥 Importar para {activeCulture}</div>
+              <div style={{fontSize:13,color:"#666",marginBottom:14}}>Copie os produtos de outra cultura do app (Verão ou Inverno) ou de uma planilha. O que já existe aqui não é duplicado.</div>
+              <button data-importar-planilha onClick={()=>{setShowImportModal(false);setShowImportProg(true);setImportProgPreview(null);setImportProgErro("");}}
+                style={{width:"100%",textAlign:"left",padding:"10px 14px",background:"#ede7f6",border:"1px solid #d1c4e9",borderRadius:8,cursor:"pointer",marginBottom:14}}>
+                <div style={{fontWeight:700,fontSize:14,color:"#5e35b1"}}>📄 De uma planilha (Excel)</div>
+                <div style={{fontSize:12,color:"#888"}}>Por exemplo a programação exportada de outro app</div>
+              </button>
+              <div style={{fontSize:11,fontWeight:700,color:"#888",textTransform:"uppercase",letterSpacing:0.5,marginBottom:6}}>De outra cultura do app</div>
               <div style={{display:"flex",flexDirection:"column",gap:8,maxHeight:320,overflowY:"auto",marginBottom:16}}>
                 {outras.map(({nome, c, outraSafra})=>{
                   const cats = Array.isArray(c.categories) ? c.categories : Object.values(c.categories||{});
