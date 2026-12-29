@@ -337,7 +337,7 @@ function revendasDoFornecedor(str) {
 // Carimbo da versão publicada. Aparece ao lado do nome do app, pequeno. Serve pra saber, olhando
 // a tela, se o navegador já pegou a versão nova — sem isso qualquer "não mudou nada aqui" vira
 // adivinhação entre bug de verdade e página velha em cache. Atualizar a cada publicação.
-const VERSAO_APP = "23/12 · 3";
+const VERSAO_APP = "29/12 · 1";
 // O acento pode vir de dois jeitos: "é" numa letra só, ou "e" + acento separado (comum em texto
 // colado de PDF ou do celular). Na tela são idênticos, mas sem o normalize("NFD") o segundo
 // jeito não era reconhecido e o mesmo produto aparecia duas vezes ("Sulfato de Magnésio").
@@ -1431,6 +1431,98 @@ function lerCoordenadas(txt) {
   if (!nums || nums.length < 2) return null;
   const [lat, lon] = nums.slice(0,2).map(x => parseFloat(x.replace(",", ".")));
   return Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? { lat, lon } : null;
+}
+
+// Lê a chuva falada (ou ditada pelo teclado) e devolve os lançamentos pra conferir antes de gravar.
+// Entende: "dia 28, lote 11 15 milímetros, lote 13 12…", "hoje choveu 15 no lote 11 e 12 no 13",
+// "ontem 20 mm em todos os lotes", "28 de dezembro lote 39 vinte e dois e meio", "27/12 lote 40 8,5".
+// A data vale pros lotes seguintes até aparecer outra. `lotes` = nomes dos lotes da safra.
+const MESES_FALA = ["janeiro","fevereiro","marco","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
+const NUM_FALA = { zero:0, um:1, uma:1, dois:2, duas:2, tres:3, quatro:4, cinco:5, seis:6, sete:7, oito:8, nove:9, dez:10,
+  onze:11, doze:12, treze:13, quatorze:14, catorze:14, quinze:15, dezesseis:16, dezessete:17, dezoito:18, dezenove:19,
+  vinte:20, trinta:30, quarenta:40, cinquenta:50, sessenta:60, setenta:70, oitenta:80, noventa:90, cem:100, cento:100 };
+function lerChuvaFalada(texto, hoje, lotes) {
+  const t = String(texto||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/(\d)\s*(?:virgula|ponto)\s*(\d)/g, "$1,$2")
+    .replace(/(\d+)\s*\/\s*(\d+)(?:\s*\/\s*(\d{2,4}))?/g, (m,d,mo,y) => ` §data ${d} ${mo} ${y||0} `)
+    .replace(/milimetros?|mm\b/g, " ")
+    .replace(/[;:.!?]/g, " , ").replace(/,(?!\d)/g, " , ");
+  const tk = t.split(/\s+/).filter(Boolean);
+  // Junta número por extenso ("vinte e dois e meio") em um só número.
+  const toks = [];
+  for (let i = 0; i < tk.length; i++) {
+    let w = tk[i];
+    if (NUM_FALA[w] != null) {
+      let v = NUM_FALA[w];
+      while (tk[i+1] === "e" && (NUM_FALA[tk[i+2]] != null || tk[i+2] === "meio")) {
+        v += tk[i+2] === "meio" ? 0.5 : NUM_FALA[tk[i+2]]; i += 2;
+      }
+      toks.push(String(v)); continue;
+    }
+    if (/^\d+(,\d+)?$/.test(w) && tk[i+1] === "e" && tk[i+2] === "meio") { toks.push(String(parseFloat(w.replace(",","."))+0.5)); i += 2; continue; }
+    toks.push(w);
+  }
+  const ehNum = w => /^\d+([.,]\d+)?$/.test(w || "");
+  const num = w => parseFloat(String(w).replace(",", "."));
+  const numeroDoLote = nome => { const m = String(nome).match(/\d+/); return m ? m[0] : null; };
+  const nomeLote = n => lotes.find(l => numeroDoLote(l) === String(+n)) || `Lote ${+n}`;
+  const ehLoteConhecido = n => lotes.some(l => numeroDoLote(l) === String(+n));
+  const fmt = d => `${String(d.getDate()).padStart(2,"0")}/${String(d.getMonth()+1).padStart(2,"0")}/${d.getFullYear()}`;
+  const hoje0 = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
+  const diaMes = (d, mo, y) => {            // sem ano: o mais recente que não passa de hoje
+    let ano = y ? (y < 100 ? 2000 + y : y) : hoje0.getFullYear();
+    let dt = new Date(ano, mo, d);
+    if (!y && dt > hoje0) dt = new Date(ano - 1, mo, d);
+    return dt;
+  };
+  let data = null, loteAtual = null, mmPendente = null;
+  const itens = [], avisos = [];
+  const emitir = (lote, mm) => {
+    if (!(mm >= 0) || mm > 400) { avisos.push(`Não entendi o valor de chuva ${mm} (${lote === "*" ? "todos os lotes" : lote}).`); return; }
+    const alvo = lote === "*" ? lotes : [nomeLote(lote)];
+    alvo.forEach(l => itens.push({ data: data ? fmt(data) : null, lote: l, mm }));
+  };
+  for (let i = 0; i < toks.length; i++) {
+    const w = toks[i], p = toks[i+1];
+    if (w === "hoje") { data = hoje0; continue; }
+    if (w === "ontem") { data = new Date(hoje0.getTime() - 86400000); continue; }
+    if (w === "anteontem") { data = new Date(hoje0.getTime() - 2*86400000); continue; }
+    if (w === "§data") { data = diaMes(+toks[i+1], +toks[i+2]-1, +toks[i+3]); i += 3; continue; }
+    if (ehNum(w) && p === "de" && MESES_FALA.includes(toks[i+2])) {   // "28 de dezembro (de 2026)"
+      const y = toks[i+3] === "de" && /^\d{4}$/.test(toks[i+4]) ? +toks[i+4] : 0;
+      data = diaMes(+w, MESES_FALA.indexOf(toks[i+2]), y); i += y ? 4 : 2; continue;
+    }
+    if (w === "dia" && ehNum(p) && !(toks[i+2] === "de" && MESES_FALA.includes(toks[i+3]))) {
+      const d = +p; let dt = new Date(hoje0.getFullYear(), hoje0.getMonth(), d);
+      if (d > hoje0.getDate()) dt = new Date(hoje0.getFullYear(), hoje0.getMonth()-1, d);
+      data = dt; i += 1; continue;
+    }
+    if (w === "todos" || w === "todas" || (w === "cada" && p === "lote")) {
+      if (mmPendente != null) { emitir("*", mmPendente); mmPendente = null; } else loteAtual = "*";
+      continue;
+    }
+    if ((w === "lote" || w === "lotes" || w === "talhao") && ehNum(p)) {
+      i += 1;
+      if (mmPendente != null && loteAtual == null) { emitir(p, mmPendente); mmPendente = null; }
+      else loteAtual = p;
+      continue;
+    }
+    if (ehNum(w)) {
+      const prev = toks[i-1];
+      // "15 no 13": número de lote conhecido logo depois de "no/na/do" com chuva esperando
+      if (mmPendente != null && ["no","na","do","da","pro","pra"].includes(prev) && ehLoteConhecido(w)) { emitir(w, mmPendente); mmPendente = null; continue; }
+      if (loteAtual != null) { emitir(loteAtual, num(w)); loteAtual = null; continue; }
+      mmPendente = num(w); continue;
+    }
+  }
+  if (loteAtual != null) avisos.push(`Faltou quanto choveu no ${loteAtual === "*" ? "conjunto de todos os lotes" : nomeLote(loteAtual)}.`);
+  if (mmPendente != null) avisos.push(`Sobrou ${String(mmPendente).replace(".",",")} mm sem dizer de qual lote.`);
+  // Data dita só no fim ("… em todos os lotes hoje") vale pro que veio antes dela; sem data nenhuma, hoje.
+  if (itens.some(x => !x.data)) {
+    if (data) itens.forEach(x => { if (!x.data) x.data = fmt(data); });
+    else { itens.forEach(x => { if (!x.data) x.data = fmt(hoje0); }); avisos.push(`Não ouvi a data: coloquei hoje (${fmt(hoje0)}). Confira na lista.`); }
+  }
+  return { itens, avisos };
 }
 
 function loadLS(key, def) { try { const r=localStorage.getItem(key); return r?JSON.parse(r):def; } catch { return def; } }
@@ -4444,6 +4536,12 @@ function App() {
   const [localFazenda, setLocalFazenda] = useState(() => loadLS("gcagro_local_fazenda", null));
   useEffect(() => { saveLS("gcagro_local_fazenda", localFazenda); }, [localFazenda]);
   const [coordTexto, setCoordTexto] = useState("");
+  // Lançar chuva por voz: texto falado/ditado, a lista lida pra conferir e se o microfone está ouvindo.
+  const [vozTexto, setVozTexto] = useState("");
+  const [vozPrevia, setVozPrevia] = useState(null);   // { itens:[{data,lote,mm,incluir,jaTem}], avisos:[] }
+  const [vozOuvindo, setVozOuvindo] = useState(false);
+  const [vozMsg, setVozMsg] = useState("");
+  const vozRecRef = useRef(null);
   const [previsaoChuva, setPrevisaoChuva] = useState({ chave:"", dados:null, erro:"", carregando:false });
 
   // ── Estoque de Peças (controle de peças do almoxarifado) ──
@@ -8463,6 +8561,44 @@ function App() {
 
         const lotesExistentes = Array.from(new Set([...LOTES_CHUVA_PADRAO, ...chuvaRecords.filter(r=>r.safra===chuvaSafraSel).map(r=>r.lote)]));
         const recsLote = chuvaRecords.filter(r=>r.safra===chuvaSafraSel && r.lote===chuvaLoteTab);
+
+        // ── Lançar por voz ──
+        const SpeechRec = typeof window !== "undefined" ? (window.SpeechRecognition || window.webkitSpeechRecognition) : null;
+        const jaLancado = (lote, data) => chuvaRecords.filter(r=>r.safra===chuvaSafraSel && r.lote===lote && (r.data||"").trim()===data).reduce((a,r)=>a+(Number(r.mm)||0),0);
+        const lerVoz = (textoOpcional) => {
+          const txt = typeof textoOpcional === "string" ? textoOpcional : vozTexto;
+          const r = lerChuvaFalada(txt, new Date(), lotesExistentes);
+          setVozMsg("");
+          setVozPrevia({ avisos:r.avisos, itens:r.itens.map(x=>{ const ja = jaLancado(x.lote, x.data); return { ...x, mm:String(x.mm).replace(".",","), jaTem:ja, incluir:!ja }; }) });
+        };
+        const mudarItemVoz = (i, mud) => setVozPrevia(p => {
+          const itens = p.itens.map((x,j) => j!==i ? x : { ...x, ...mud });
+          const it = itens[i]; it.jaTem = jaLancado(it.lote, (it.data||"").trim());
+          return { ...p, itens };
+        });
+        const lancarVoz = () => {
+          const ok = vozPrevia.itens.filter(x=>x.incluir);
+          const ruim = ok.find(x => !parseDataBR((x.data||"").trim()) || !(parseNumBR(x.mm) >= 0));
+          if (ruim) { setVozMsg(`Confira a linha do ${ruim.lote}: data no formato dd/mm/aaaa e milímetros em número.`); return; }
+          ok.forEach(x => addRecord(setChuvaRecords, { safra:chuvaSafraSel, lote:x.lote, data:x.data.trim(), mm:parseNumBR(x.mm)||0, obs:"por voz" }));
+          setVozPrevia(null); setVozTexto("");
+          setVozMsg(`✓ ${ok.length} chuva${ok.length===1?"":"s"} lançada${ok.length===1?"":"s"}: ${ok.map(x=>`${x.lote} ${String(x.mm)} mm (${x.data.slice(0,5)})`).join(", ")}.`);
+        };
+        const comecarAOuvir = () => {
+          try {
+            const rec = new SpeechRec();
+            rec.lang = "pt-BR"; rec.interimResults = false; rec.continuous = false; rec.maxAlternatives = 1;
+            rec.onresult = ev => {
+              const falado = Array.from(ev.results).map(r=>r[0].transcript).join(" ");
+              const novo = (vozTexto.trim() ? vozTexto.trim() + ", " : "") + falado;
+              setVozTexto(novo); lerVoz(novo);
+            };
+            rec.onerror = ev => setVozMsg(ev.error === "not-allowed" ? "O microfone não foi liberado. Libere nas permissões do navegador ou use o microfone do teclado." : `Não deu pra ouvir (${ev.error}). Tente de novo ou use o microfone do teclado.`);
+            rec.onend = () => setVozOuvindo(false);
+            vozRecRef.current = rec; setVozMsg(""); setVozOuvindo(true); rec.start();
+          } catch (e) { setVozOuvindo(false); setVozMsg("Este navegador não deixou usar o microfone. Use o microfone do teclado."); }
+        };
+        const pararDeOuvir = () => { try { vozRecRef.current && vozRecRef.current.stop(); } catch (e) {} setVozOuvindo(false); };
         const totalLote = recsLote.reduce((s,r)=>s+(r.mm||0),0);
         const maiorChuva = recsLote.reduce((m,r)=>Math.max(m,r.mm||0),0);
 
@@ -8516,6 +8652,63 @@ function App() {
               <span onClick={()=>setChuvaSafraSel(null)} style={{cursor:"pointer",fontWeight:600,color:"#0288D1"}}>🌧️ Pluviometria</span>
               <span style={{color:"#bbb"}}>›</span>
               <span style={{fontWeight:800,color:"#0288D1"}}>Safra {chuvaSafraSel}</span>
+            </div>
+
+            <div data-chuva-voz style={{background:"#fff",borderRadius:10,padding:"12px 16px",boxShadow:"0 1px 4px rgba(0,0,0,0.08)",marginBottom:14,border:"1px solid #b3e5fc"}}>
+              <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",marginBottom:6}}>
+                <div style={{fontWeight:700,fontSize:13,color:"#0277bd",flex:"1 1 auto"}}>🎤 Lançar chuva por voz</div>
+                {SpeechRec && (
+                  <button data-voz-falar onClick={vozOuvindo ? pararDeOuvir : comecarAOuvir}
+                    style={{padding:"7px 14px",background:vozOuvindo?"#c62828":"#0288D1",color:"#fff",border:"none",borderRadius:20,fontSize:12,cursor:"pointer",fontWeight:700}}>
+                    {vozOuvindo ? "⏹ Parar" : "🎤 Falar"}</button>
+                )}
+              </div>
+              <textarea data-voz-texto value={vozTexto} onChange={e=>{setVozTexto(e.target.value);setVozPrevia(null);}} rows={2}
+                placeholder='Ex: "Dia 28, lote 11 15 milímetros, lote 13 12, lote 39 20, lote 40 18" ou "hoje 20 mm em todos os lotes"'
+                style={{width:"100%",boxSizing:"border-box",padding:"8px 10px",fontSize:12,border:"1px solid #ccc",borderRadius:6,resize:"vertical",fontFamily:"inherit"}}/>
+              <div style={{display:"flex",gap:8,alignItems:"center",marginTop:6,flexWrap:"wrap"}}>
+                <button data-voz-ler onClick={lerVoz} disabled={!vozTexto.trim()}
+                  style={{padding:"6px 14px",background:"#fff",border:"1px solid #0288D1",color:"#0288D1",borderRadius:6,fontSize:12,cursor:"pointer",fontWeight:600,opacity:vozTexto.trim()?1:0.5}}>Conferir</button>
+                <span style={{fontSize:10,color:"#999"}}>{SpeechRec ? "Toque em Falar, ou use o microfone do teclado." : "Use o microfone do teclado do celular pra ditar."} Nada é gravado antes de você confirmar.</span>
+              </div>
+              {vozMsg && <div style={{fontSize:11,color:vozMsg.startsWith("✓")?"#2e7d32":"#c62828",marginTop:6,fontWeight:600}}>{vozMsg}</div>}
+              {vozPrevia && (
+                <div data-voz-previa style={{marginTop:10}}>
+                  {vozPrevia.avisos.map((a,i)=><div key={i} style={{fontSize:11,color:"#E65100",marginBottom:4}}>⚠ {a}</div>)}
+                  {vozPrevia.itens.length===0 ? (
+                    <div style={{fontSize:12,color:"#c62828"}}>Não achei nenhuma chuva no texto. Fale o lote e os milímetros, ex: "lote 11 15 milímetros".</div>
+                  ) : (
+                    <>
+                      <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
+                        <thead><tr style={{background:"#e1f5fe"}}>
+                          {["","Data","Lote","Mm",""].map((h,i)=><th key={i} style={{padding:"5px 6px",textAlign:i===3?"right":"left",color:"#0277bd",fontSize:10,textTransform:"uppercase"}}>{h}</th>)}
+                        </tr></thead>
+                        <tbody>
+                          {vozPrevia.itens.map((it,i)=>(
+                            <tr key={i} style={{borderTop:"1px solid #eee",opacity:it.incluir?1:0.5}}>
+                              <td style={{padding:"4px 6px"}}><input type="checkbox" checked={it.incluir} onChange={e=>mudarItemVoz(i,{incluir:e.target.checked})}/></td>
+                              <td style={{padding:"4px 6px"}}><input value={it.data} onChange={e=>mudarItemVoz(i,{data:e.target.value})} style={{width:92,padding:"3px 5px",fontSize:12,border:"1px solid #ddd",borderRadius:4}}/></td>
+                              <td style={{padding:"4px 6px"}}>
+                                <select value={it.lote} onChange={e=>mudarItemVoz(i,{lote:e.target.value})} style={{padding:"3px 4px",fontSize:12,border:"1px solid #ddd",borderRadius:4}}>
+                                  {Array.from(new Set([...lotesExistentes, it.lote])).map(l=><option key={l} value={l}>{l}</option>)}
+                                </select>
+                              </td>
+                              <td style={{padding:"4px 6px",textAlign:"right"}}><input inputMode="decimal" value={it.mm} onChange={e=>mudarItemVoz(i,{mm:e.target.value})} style={{width:60,padding:"3px 5px",fontSize:12,border:"1px solid #ddd",borderRadius:4,textAlign:"right"}}/></td>
+                              <td style={{padding:"4px 6px",fontSize:10,color:"#E65100"}}>{it.jaTem ? `já lançado: ${fmtN(it.jaTem,1)} mm` : ""}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                      <div style={{display:"flex",gap:8,marginTop:8}}>
+                        <button data-voz-lancar onClick={lancarVoz} disabled={!vozPrevia.itens.some(x=>x.incluir)}
+                          style={{padding:"7px 16px",background:"#2e7d32",color:"#fff",border:"none",borderRadius:6,fontSize:12,cursor:"pointer",fontWeight:700,opacity:vozPrevia.itens.some(x=>x.incluir)?1:0.5}}>
+                          ✓ Lançar {vozPrevia.itens.filter(x=>x.incluir).length} chuva{vozPrevia.itens.filter(x=>x.incluir).length===1?"":"s"}</button>
+                        <button onClick={()=>{setVozPrevia(null);}} style={{padding:"7px 12px",background:"#eee",border:"none",borderRadius:6,fontSize:12,cursor:"pointer"}}>Cancelar</button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
             </div>
 
             <div style={{display:"flex",gap:6,marginBottom:14,flexWrap:"wrap"}}>
