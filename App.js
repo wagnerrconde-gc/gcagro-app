@@ -337,7 +337,7 @@ function revendasDoFornecedor(str) {
 // Carimbo da versão publicada. Aparece ao lado do nome do app, pequeno. Serve pra saber, olhando
 // a tela, se o navegador já pegou a versão nova — sem isso qualquer "não mudou nada aqui" vira
 // adivinhação entre bug de verdade e página velha em cache. Atualizar a cada publicação.
-const VERSAO_APP = "30/12 · 1";
+const VERSAO_APP = "30/12 · 2";
 // O acento pode vir de dois jeitos: "é" numa letra só, ou "e" + acento separado (comum em texto
 // colado de PDF ou do celular). Na tela são idênticos, mas sem o normalize("NFD") o segundo
 // jeito não era reconhecido e o mesmo produto aparecia duas vezes ("Sulfato de Magnésio").
@@ -3914,10 +3914,21 @@ function App() {
   useEffect(() => {
     [[areasPlanoVerao, dataVerao, setDataVerao], [areasPlanoInverno, dataInverno, setDataInverno]].forEach(([areas, dados, setDados]) => {
       if (!Object.keys(areas).length || !dados) return;
+      // Cultura com lote no Plano entra ativa na Programação (criada vazia se ainda não existir,
+      // com as categorias das outras culturas) — senão o Dashboard, que só mostra cultura ativa,
+      // deixava de fora, por exemplo, o Sorgo plantado.
+      const faltam = Object.keys(areas).filter(nome => areas[nome] > 0 && (!dados[nome] || dados[nome].ativo === false));
       const mudam = Object.keys(dados).filter(nome => dados[nome] && Math.abs((Number(dados[nome].area)||0) - (areas[nome]||0)) > 0.001);
-      if (!mudam.length) return;
+      if (!mudam.length && !faltam.length) return;
       setDados(d => {
         const nd = { ...d };
+        faltam.forEach(nome => {
+          if (nd[nome]) { nd[nome] = { ...nd[nome], ativo: true }; return; }
+          const modelo = Object.values(nd).find(c => c && Array.isArray(c.categories)) || { categories: [] };
+          nd[nome] = { area: 0, ativo: true, op_costs: Object.fromEntries(Object.keys(modelo.op_costs||{}).map(k => [k, 0])),
+            categories: (modelo.categories||[]).map(cat => ({ name: cat.name, products: [] })) };
+          if (!mudam.includes(nome)) mudam.push(nome);
+        });
         mudam.forEach(nome => {
           const c = nd[nome]; if (!c) return;
           const antiga = Number(c.area)||0, nova = areas[nome]||0;
