@@ -337,7 +337,7 @@ function revendasDoFornecedor(str) {
 // Carimbo da versão publicada. Aparece ao lado do nome do app, pequeno. Serve pra saber, olhando
 // a tela, se o navegador já pegou a versão nova — sem isso qualquer "não mudou nada aqui" vira
 // adivinhação entre bug de verdade e página velha em cache. Atualizar a cada publicação.
-const VERSAO_APP = "30/12 · 2";
+const VERSAO_APP = "30/12 · 1";
 // O acento pode vir de dois jeitos: "é" numa letra só, ou "e" + acento separado (comum em texto
 // colado de PDF ou do celular). Na tela são idênticos, mas sem o normalize("NFD") o segundo
 // jeito não era reconhecido e o mesmo produto aparecia duas vezes ("Sulfato de Magnésio").
@@ -656,6 +656,13 @@ function calcQtdTS(p, culture) {
 // Uma única função pros dois lados — o Total de cada linha e os somatórios de
 // categoria/Insumos-ha/Resumos — pra os dois cálculos não voltarem a divergir.
 function precoEfetivo(p) { return p.preco_compra || 0; }
+// Área de cada cultura = soma dos lotes do Plano de Campo com aquela cultura (só lote com área).
+function areasPorCulturaDoPlano(planRows) {
+  const m = {};
+  (planRows||[]).forEach(r => { const a = Number(r && r.area)||0; if (a > 0 && r.cultura) m[r.cultura] = (m[r.cultura]||0) + a; });
+  Object.keys(m).forEach(k => { m[k] = Math.round(m[k]*100)/100; });
+  return m;
+}
 function calcProdTotal(p, cat, culture) {
   const preco = precoEfetivo(p);
   return calcProdQtd(p, cat, culture) * preco;
@@ -3898,6 +3905,31 @@ function App() {
   // ── Planejamento de Campo ──
   const [planVerao, setPlanVerao]         = useState(() => loadLS(KEY_PLANEJAMENTO+"_verao", PLAN_VERAO_INICIAL));
   const [planSafrinha, setPlanSafrinha]   = useState(() => loadLS(KEY_PLANEJAMENTO+"_safrinha", PLAN_SAFRINHA_INICIAL));
+  // Área da cultura na Programação segue o Plano de Campo na hora (soma dos lotes dela): trocar um
+  // lote de milho pra sorgo tira a área do milho e põe no sorgo. Com o Plano da temporada vazio,
+  // vale a área digitada. Só mexe em cultura que já existe na Programação; produto ajustado à mão
+  // pra outra área (diferente da área da cultura) fica como está.
+  const areasPlanoVerao = useMemo(() => areasPorCulturaDoPlano(planVerao), [planVerao]);
+  const areasPlanoInverno = useMemo(() => areasPorCulturaDoPlano(planSafrinha), [planSafrinha]);
+  useEffect(() => {
+    [[areasPlanoVerao, dataVerao, setDataVerao], [areasPlanoInverno, dataInverno, setDataInverno]].forEach(([areas, dados, setDados]) => {
+      if (!Object.keys(areas).length || !dados) return;
+      const mudam = Object.keys(dados).filter(nome => dados[nome] && Math.abs((Number(dados[nome].area)||0) - (areas[nome]||0)) > 0.001);
+      if (!mudam.length) return;
+      setDados(d => {
+        const nd = { ...d };
+        mudam.forEach(nome => {
+          const c = nd[nome]; if (!c) return;
+          const antiga = Number(c.area)||0, nova = areas[nome]||0;
+          nd[nome] = { ...c, area: nova, categories: (c.categories||[]).map(cat => ({ ...cat, products: (cat.products||[]).map(p => {
+            const seguia = p.area==null || p.area==="" || Math.abs((Number(p.area)||0) - antiga) < 0.001;
+            return seguia ? { ...p, area: nova } : p;
+          }) })) };
+        });
+        return nd;
+      });
+    });
+  }, [areasPlanoVerao, areasPlanoInverno, dataVerao, dataInverno]);
   const [planObsVerao, setPlanObsVerao]       = useState(() => loadLS(KEY_PLANEJAMENTO+"_obs_verao", ""));
   const [planObsSafrinha, setPlanObsSafrinha] = useState(() => loadLS(KEY_PLANEJAMENTO+"_obs_safrinha", ""));
   const [planObsVerao2, setPlanObsVerao2]       = useState(() => loadLS(KEY_PLANEJAMENTO+"_obs_verao2", ""));
@@ -7611,7 +7643,9 @@ function App() {
             </div>
             <div style={{borderLeft:"1px solid var(--t-bd-eeeeee, #eee)",paddingLeft:16}}>
               <div style={{fontSize:11,color:"var(--t-fg-888888, #888)"}}>Área total</div>
-              {editingArea
+              {Object.keys(isVerao ? areasPlanoVerao : areasPlanoInverno).length > 0
+                ? <div title="Soma dos lotes desta cultura no Plano de Campo — muda sozinha quando o Plano muda" style={{fontSize:18,fontWeight:700,color:colors.bgTxt}}>{fmtN(culture.area)} ha<div style={{fontSize:10,fontWeight:600,color:"var(--t-fg-888888, #888)"}}>do Plano de Campo</div></div>
+                : editingArea
                 ? <input autoFocus type="number" defaultValue={culture.area} step="0.5"
                     style={{fontSize:17,fontWeight:700,color:colors.bgTxt,border:"2px solid "+colors.badge,borderRadius:4,width:90,padding:"2px 6px"}}
                     onBlur={e=>{updateArea(e.target.value);setEditingArea(false);}}
