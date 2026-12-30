@@ -337,7 +337,7 @@ function revendasDoFornecedor(str) {
 // Carimbo da versão publicada. Aparece ao lado do nome do app, pequeno. Serve pra saber, olhando
 // a tela, se o navegador já pegou a versão nova — sem isso qualquer "não mudou nada aqui" vira
 // adivinhação entre bug de verdade e página velha em cache. Atualizar a cada publicação.
-const VERSAO_APP = "30/12 · 1";
+const VERSAO_APP = "30/12 · 2";
 // O acento pode vir de dois jeitos: "é" numa letra só, ou "e" + acento separado (comum em texto
 // colado de PDF ou do celular). Na tela são idênticos, mas sem o normalize("NFD") o segundo
 // jeito não era reconhecido e o mesmo produto aparecia duas vezes ("Sulfato de Magnésio").
@@ -7337,22 +7337,63 @@ function App() {
             style={{background:"rgba(255,255,255,0.1)",border:"none",borderRadius:6,color:"#fff",width:30,height:30,fontSize:15,cursor:"pointer"}}>✕</button>
         </div>
         <div style={{padding:"10px 10px 24px"}}>
-          {(appRole==="equipe" ? MAIN_TABS.filter(t=>EQUIPE_VIEWS.includes(t.id)) : MAIN_TABS).map((t,i,visibleTabs)=>{
-            const prevGroup = i>0 ? visibleTabs[i-1].group : undefined;
-            const showHeader = t.group && t.group!==prevGroup;
-            const active = appView===t.id;
-            return (
-              <div key={t.id}>
-                {showHeader && <div style={{padding:"14px 10px 4px",fontSize:10,letterSpacing:2,textTransform:"uppercase",color:temaEscuro?"#A39C8F":"#5a8a6a"}}>{t.group}</div>}
-                <button onClick={()=>{setAppView(t.id);setSidebarOpen(false);}}
+          {(()=>{
+            // Menu enxuto: o que tem versão Verão e Inverno vira UMA linha com dois botões lado a lado.
+            const ir = id => { setAppView(id); setSidebarOpen(false); };
+            const corV = temaEscuro ? "#D9774A" : "#2e7d32", corI = temaEscuro ? "#A3AD5F" : "#b8860b";
+            const cabecalho = g => <div key={"g"+g} style={{padding:"14px 10px 5px",fontSize:10,letterSpacing:2,textTransform:"uppercase",color:temaEscuro?"#A39C8F":"#5a8a6a"}}>{g}</div>;
+            const item = t => {
+              const active = appView===t.id;
+              return (
+                <button key={t.id} onClick={()=>ir(t.id)}
                   style={{display:"flex",alignItems:"center",gap:10,width:"100%",textAlign:"left",padding:"10px 12px",marginBottom:2,
                     background:active?"rgba(255,255,255,0.10)":"transparent",border:"none",borderRadius:8,boxShadow:active&&temaEscuro?"inset 3px 0 0 #D9774A":"none",
-                    color:"#fff",fontSize:13,fontWeight:active?700:400,cursor:"pointer"}}>
+                    color:"#fff",fontSize:13,fontWeight:active?700:400,cursor:"pointer",fontFamily:"inherit"}}>
                   <Icon name={t.icon} size={15}/><span>{t.label}</span>
                 </button>
+              );
+            };
+            const pilula = (id, txt, cor) => {
+              const active = appView===id;
+              return (
+                <button key={id} data-menu={id} onClick={()=>ir(id)}
+                  style={{flex:1,padding:"8px 6px",borderRadius:8,cursor:"pointer",fontFamily:"inherit",fontSize:12,fontWeight:700,
+                    background:active?cor:"rgba(255,255,255,0.06)",border:`1px solid ${active?cor:"rgba(255,255,255,0.12)"}`,
+                    color:active?(temaEscuro?"#15130F":"#fff"):"#fff"}}>{txt}</button>
+              );
+            };
+            const par = (rotulo, icone, idV, idI) => (
+              <div key={idV} style={{display:"flex",alignItems:"center",gap:8,padding:"4px 4px 4px 12px",marginBottom:2}}>
+                {rotulo && <div style={{display:"flex",alignItems:"center",gap:10,flex:"0 0 104px",color:"#fff",fontSize:13,minWidth:0}}><Icon name={icone} size={15}/><span style={{overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{rotulo}</span></div>}
+                <div style={{display:"flex",gap:6,flex:1}}>{pilula(idV,"Verão",corV)}{pilula(idI,"Inverno",corI)}</div>
               </div>
             );
-          })}
+            if (appRole==="equipe") return MAIN_TABS.filter(t=>EQUIPE_VIEWS.includes(t.id)).map(item);
+            const porId = Object.fromEntries(MAIN_TABS.map(t=>[t.id,t]));
+            const pares = new Set(["resumo_verao","resumo_inv","prog_verao","prog_inv","plan_verao","plan_inv","ts_verao","ts_inv",
+              "cot_verao_adub","cot_inv_adub","cot_verao_sem","cot_inv_sem","cot_verao_ins","cot_inv_ins"]);
+            return (<>
+              {item(porId.dashboard)}
+              {cabecalho("Resumos")}
+              {par(null, "trend", "resumo_verao", "resumo_inv")}
+              {cabecalho("Programação")}
+              {par(null, "sprout", "prog_verao", "prog_inv")}
+              {cabecalho("Planejamento")}
+              {par("Plano", "map", "plan_verao", "plan_inv")}
+              {par("TS / Kit Sulco", "wheat", "ts_verao", "ts_inv")}
+              {cabecalho("Cotação")}
+              {par("Adubação", "sprout", "cot_verao_adub", "cot_inv_adub")}
+              {par("Sementes", "wheat", "cot_verao_sem", "cot_inv_sem")}
+              {par("Insumos", "coin", "cot_verao_ins", "cot_inv_ins")}
+              {[["Colheita e comercial",["colheita","vendas","compras"]],
+                ["Financeiro",["financeiro","comissoes"]],
+                ["Estoques",["insumos","pecas"]],
+                ["Fazenda e cadastros",["chuva","fornecedores","safras","backup"]]].map(([g,ids])=>(
+                <React.Fragment key={g}>{cabecalho(g)}{ids.filter(id=>porId[id]).map(id=>item(porId[id]))}</React.Fragment>
+              ))}
+              {MAIN_TABS.filter(t=>t.id!=="dashboard" && !pares.has(t.id) && !["colheita","vendas","compras","pecas","insumos","financeiro","comissoes","chuva","fornecedores","safras","backup"].includes(t.id)).map(item)}
+            </>);
+          })()}
           <button data-trocar-tema onClick={trocarTema}
             style={{display:"flex",alignItems:"center",gap:10,width:"100%",textAlign:"left",padding:"10px 12px",marginTop:16,background:"rgba(255,255,255,0.06)",border:"1px solid rgba(255,255,255,0.12)",borderRadius:8,color:"#fff",fontSize:13,cursor:"pointer",fontFamily:"inherit"}}>
             <span>{temaEscuro ? "☀️" : "🌙"}</span><span>{temaEscuro ? "Usar tela clara" : "Usar tela escura"}</span>
