@@ -337,7 +337,7 @@ function revendasDoFornecedor(str) {
 // Carimbo da versão publicada. Aparece ao lado do nome do app, pequeno. Serve pra saber, olhando
 // a tela, se o navegador já pegou a versão nova — sem isso qualquer "não mudou nada aqui" vira
 // adivinhação entre bug de verdade e página velha em cache. Atualizar a cada publicação.
-const VERSAO_APP = "30/12 · 2";
+const VERSAO_APP = "30/12 · 3";
 // O acento pode vir de dois jeitos: "é" numa letra só, ou "e" + acento separado (comum em texto
 // colado de PDF ou do celular). Na tela são idênticos, mas sem o normalize("NFD") o segundo
 // jeito não era reconhecido e o mesmo produto aparecia duas vezes ("Sulfato de Magnésio").
@@ -3913,12 +3913,15 @@ function App() {
   const areasPlanoInverno = useMemo(() => areasPorCulturaDoPlano(planSafrinha), [planSafrinha]);
   useEffect(() => {
     [[areasPlanoVerao, dataVerao, setDataVerao], [areasPlanoInverno, dataInverno, setDataInverno]].forEach(([areas, dados, setDados]) => {
-      if (!Object.keys(areas).length || !dados) return;
-      // Cultura com lote no Plano entra ativa na Programação (criada vazia se ainda não existir,
-      // com as categorias das outras culturas) — senão o Dashboard, que só mostra cultura ativa,
-      // deixava de fora, por exemplo, o Sorgo plantado.
+      if (!dados) return;
+      // Os dois jeitos de trabalhar valem: cultura COM lote no Plano = soma dos lotes (marcada
+      // areaDoPlano); cultura SEM lote = vale a área digitada na Programação; cultura cuja área
+      // vinha do Plano e ficou sem lote (lote trocado de cultura) vai a 0. Área digitada à mão nunca
+      // é zerada por aqui. Cultura com lote no Plano entra ativa (criada vazia se não existir).
       const faltam = Object.keys(areas).filter(nome => areas[nome] > 0 && (!dados[nome] || dados[nome].ativo === false));
-      const mudam = Object.keys(dados).filter(nome => dados[nome] && Math.abs((Number(dados[nome].area)||0) - (areas[nome]||0)) > 0.001);
+      const mudam = Object.keys(dados).filter(nome => dados[nome] && (
+        areas[nome] > 0 ? (Math.abs((Number(dados[nome].area)||0) - areas[nome]) > 0.001 || !dados[nome].areaDoPlano)
+                        : (dados[nome].areaDoPlano && (Number(dados[nome].area)||0) !== 0)));
       if (!mudam.length && !faltam.length) return;
       setDados(d => {
         const nd = { ...d };
@@ -3932,7 +3935,7 @@ function App() {
         mudam.forEach(nome => {
           const c = nd[nome]; if (!c) return;
           const antiga = Number(c.area)||0, nova = areas[nome]||0;
-          nd[nome] = { ...c, area: nova, categories: (c.categories||[]).map(cat => ({ ...cat, products: (cat.products||[]).map(p => {
+          nd[nome] = { ...c, area: nova, areaDoPlano: nova > 0, categories: (c.categories||[]).map(cat => ({ ...cat, products: (cat.products||[]).map(p => {
             const seguia = p.area==null || p.area==="" || Math.abs((Number(p.area)||0) - antiga) < 0.001;
             return seguia ? { ...p, area: nova } : p;
           }) })) };
@@ -5626,6 +5629,7 @@ function App() {
       const nd=JSON.parse(JSON.stringify(d));
       const cultura = nd[activeCulture];
       cultura.area = novaArea;
+      cultura.areaDoPlano = false; // digitada à mão: o Plano não zera
       // Editar a área total no cabeçalho força a mesma área em TODOS os produtos de TODAS as
       // categorias (Adubação, Sementes, TS, Kit Sulco, Herbicidas, Foliares, Fungicidas,
       // Inseticidas, Óleos/Adjuvantes...) — mesmo os que já estavam com uma área diferente
@@ -7654,7 +7658,7 @@ function App() {
             </div>
             <div style={{borderLeft:"1px solid var(--t-bd-eeeeee, #eee)",paddingLeft:16}}>
               <div style={{fontSize:11,color:"var(--t-fg-888888, #888)"}}>Área total</div>
-              {Object.keys(isVerao ? areasPlanoVerao : areasPlanoInverno).length > 0
+              {((isVerao ? areasPlanoVerao : areasPlanoInverno)[activeCulture]||0) > 0
                 ? <div title="Soma dos lotes desta cultura no Plano de Campo — muda sozinha quando o Plano muda" style={{fontSize:18,fontWeight:700,color:colors.bgTxt}}>{fmtN(culture.area)} ha<div style={{fontSize:10,fontWeight:600,color:"var(--t-fg-888888, #888)"}}>do Plano de Campo</div></div>
                 : editingArea
                 ? <input autoFocus type="number" defaultValue={culture.area} step="0.5"
