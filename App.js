@@ -337,7 +337,7 @@ function revendasDoFornecedor(str) {
 // Carimbo da versão publicada. Aparece ao lado do nome do app, pequeno. Serve pra saber, olhando
 // a tela, se o navegador já pegou a versão nova — sem isso qualquer "não mudou nada aqui" vira
 // adivinhação entre bug de verdade e página velha em cache. Atualizar a cada publicação.
-const VERSAO_APP = "29/12 · 4";
+const VERSAO_APP = "30/12 · 1";
 // O acento pode vir de dois jeitos: "é" numa letra só, ou "e" + acento separado (comum em texto
 // colado de PDF ou do celular). Na tela são idênticos, mas sem o normalize("NFD") o segundo
 // jeito não era reconhecido e o mesmo produto aparecia duas vezes ("Sulfato de Magnésio").
@@ -550,8 +550,8 @@ const PROG_CAMPO_LABEL = {
 function CampoCard({ label, wide, children }) {
   return (
     <div style={{gridColumn: wide?"1 / -1":"auto", minWidth:0}}>
-      <div style={{fontSize:9,letterSpacing:0.6,textTransform:"uppercase",color:"#9e9e9e",marginBottom:3}}>{label}</div>
-      <div style={{fontSize:13,color:"#333",overflowWrap:"break-word"}}>{children}</div>
+      <div style={{fontSize:9,letterSpacing:0.6,textTransform:"uppercase",color:"var(--t-fg-9e9e9e, #9e9e9e)",marginBottom:3}}>{label}</div>
+      <div style={{fontSize:13,color:"var(--t-fg-333333, #333)",overflowWrap:"break-word"}}>{children}</div>
     </div>
   );
 }
@@ -1523,6 +1523,44 @@ function lerChuvaFalada(texto, hoje, lotes) {
     else { itens.forEach(x => { if (!x.data) x.data = fmt(hoje0); }); avisos.push(`Não ouvi a data: coloquei hoje (${fmt(hoje0)}). Confira na lista.`); }
   }
   return { itens, avisos };
+}
+
+// Versão escura de uma cor (tema "Terra escura"), pras cores que vêm de dados (cultura, fornecedor)
+// e não de estilo fixo. Mesma regra do conversor que gerou as cores de tema do index.html.
+function corEscura(hex, tipo) {
+  const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(hex||""));
+  if (!m) return hex;
+  let h = m[1].length === 3 ? m[1].split("").map(c=>c+c).join("") : m[1];
+  const r = parseInt(h.slice(0,2),16)/255, g = parseInt(h.slice(2,4),16)/255, b = parseInt(h.slice(4,6),16)/255;
+  const mx = Math.max(r,g,b), mn = Math.min(r,g,b), L = (mx+mn)/2, d = mx-mn;
+  const S = d === 0 ? 0 : d / (1 - Math.abs(2*L - 1));
+  let H = 0;
+  if (d) H = (mx === r ? ((g-b)/d) % 6 : mx === g ? (b-r)/d + 2 : (r-g)/d + 4) / 6;
+  if (H < 0) H += 1;
+  const hsl = (hh, l, ss) => {
+    const c = (1 - Math.abs(2*l - 1)) * ss, x = c * (1 - Math.abs((hh*6) % 2 - 1)), mm = l - c/2;
+    const [a,bb,cc] = hh < 1/6 ? [c,x,0] : hh < 2/6 ? [x,c,0] : hh < 3/6 ? [0,c,x] : hh < 4/6 ? [0,x,c] : hh < 5/6 ? [x,0,c] : [c,0,x];
+    return "#" + [a,bb,cc].map(v => Math.round((v+mm)*255).toString(16).padStart(2,"0")).join("");
+  };
+  const neutro = S < 0.2 || L > 0.97;
+  if (tipo === "bg") {
+    if (L >= 0.9 && neutro) return L >= 0.985 ? "#24211c" : L >= 0.95 ? "#28251f" : "#2c2822";
+    if (L >= 0.8 && neutro) return "#34302a";
+    if (L >= 0.8) return hsl(H, 0.17, Math.min(S, 0.45) * 0.6);
+    return "#" + h;
+  }
+  if (tipo === "fg") {
+    if (L >= 0.9) return "#" + h;
+    if (neutro) return L < 0.3 ? "#ede6da" : L < 0.5 ? "#cfc7ba" : L < 0.72 ? "#a39c8f" : "#7a7367";
+    if (L < 0.6) return hsl(H, 0.70, Math.min(S, 0.7));
+    return "#" + h;
+  }
+  return "#" + h;
+}
+
+// Cor vinda de dado (cultura, grupo do estoque) no tema da tela: no escuro, a versão escura.
+function tc(cor, tipo) {
+  return document.documentElement.getAttribute("data-tema") === "escuro" ? corEscura(cor, tipo) : cor;
 }
 
 function loadLS(key, def) { try { const r=localStorage.getItem(key); return r?JSON.parse(r):def; } catch { return def; } }
@@ -3192,11 +3230,11 @@ function PlanejamentoTable({data, setData, tipo, cultureColors, onGerarCotacao, 
         </div>
       </div>
       {genMsg!==null && (
-        <div style={{padding:"8px 14px",background:"#e8f5e9",color:"#2e7d32",borderRadius:6,fontSize:12,marginBottom:12}}>
+        <div style={{padding:"8px 14px",background:"var(--t-bg-e8f5e9, #e8f5e9)",color:"var(--t-fg-2e7d32, #2e7d32)",borderRadius:6,fontSize:12,marginBottom:12}}>
           ✓ Quantidades enviadas para a Cotação de Sementes: {genMsg} variedade(s) nova(s).
         </div>
       )}
-      <div style={{background:"#fff",borderRadius:10,overflow:"hidden",boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
+      <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,overflow:"hidden",boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
         {/* print-wide: no papel a tabela precisa da largura inteira, mesmo em tela estreita —
             sem isso, imprimindo do celular em retrato, a rolagem horizontal cortava as colunas
             que não cabiam na tela. Funciona bem de computador; do celular a página tem que estar
@@ -3214,7 +3252,7 @@ function PlanejamentoTable({data, setData, tipo, cultureColors, onGerarCotacao, 
             </thead>
             <tbody>
               {data.map((row,i)=>{
-                const bg = i%2===0?"#fff":"#f9f9f9";
+                const bg = i%2===0?"var(--t-bg-ffffff, #fff)":"var(--t-bg-f9f9f9, #f9f9f9)";
                 const cc = (cultureColors[row.cultura]) || { light:"#f5f5f5", bg:"#546e7a" };
                 return (
                   <tr key={row.id||i} style={{background:bg}}>
@@ -3222,26 +3260,26 @@ function PlanejamentoTable({data, setData, tipo, cultureColors, onGerarCotacao, 
                       <td key={field} className={printHide?"print-hide":undefined} style={{padding:"3px 5px"}}>
                         {type==="select" ? (
                           <select value={row[field]||culturaOpts[0]} onChange={e=>upd(i,field,e.target.value)}
-                            style={{width:"100%",padding:"3px 5px",border:"1px solid #ddd",borderRadius:3,fontSize:11,background:cc.light,color:cc.bg,fontWeight:700,textAlign:"center",textAlignLast:"center"}}>
+                            style={{width:"100%",padding:"3px 5px",border:"1px solid var(--t-bd-dddddd, #ddd)",borderRadius:3,fontSize:11,background:tc(cc.light,"bg"),color:tc(cc.bg,"fg"),fontWeight:700,textAlign:"center",textAlignLast:"center"}}>
                             {culturaOpts.map(c=><option key={c}>{c}</option>)}
                           </select>
                         ) : type==="calc" ? (
                           (()=>{ const qtd=calcQtdSementes(row); return (
-                            <div style={{padding:"3px 5px",textAlign:dataAlign||"center",fontWeight:qtd!=null?700:400,color:qtd!=null?cc.bg:"#bbb",minWidth:width||70}} title={qtd!=null?"Calculado: População × 20000 × Área ÷ sementes por unidade, +3% de margem em cima da quantidade em sc/bag":"Fórmula disponível apenas para Soja e Milho"}>
+                            <div style={{padding:"3px 5px",textAlign:dataAlign||"center",fontWeight:qtd!=null?700:400,color:qtd!=null?tc(cc.bg,"fg"):"var(--t-fg-bbbbbb, #bbb)",minWidth:width||70}} title={qtd!=null?"Calculado: População × 20000 × Área ÷ sementes por unidade, +3% de margem em cima da quantidade em sc/bag":"Fórmula disponível apenas para Soja e Milho"}>
                               {qtd!=null?fmtN(qtd,1):"—"}
-                              {(()=>{ const fs = bagsESacosSemente(row); const emb = embalagemBagSaco(row.cultura); return fs && <div data-feijao-bags="1" style={{fontSize:10,fontWeight:700,color:"#6d4c41",whiteSpace:"nowrap"}} title={`Bag = ${fmtN(emb.bag,0)} sementes · saco = ${fmtN(emb.saco,0)} sementes`}>{fs.texto}</div>; })()}
+                              {(()=>{ const fs = bagsESacosSemente(row); const emb = embalagemBagSaco(row.cultura); return fs && <div data-feijao-bags="1" style={{fontSize:10,fontWeight:700,color:"var(--t-fg-6d4c41, #6d4c41)",whiteSpace:"nowrap"}} title={`Bag = ${fmtN(emb.bag,0)} sementes · saco = ${fmtN(emb.saco,0)} sementes`}>{fs.texto}</div>; })()}
                             </div>
                           );})()
                         ) : type==="unit" ? (
                           <select value={row.unidadeQtd||unidadePadraoSemente(row.cultura)} onChange={e=>upd(i,"unidadeQtd",e.target.value)}
-                            style={{width:"100%",padding:"3px 5px",border:"1px solid #ddd",borderRadius:3,fontSize:11,textAlign:"center",textAlignLast:"center"}}>
+                            style={{width:"100%",padding:"3px 5px",border:"1px solid var(--t-bd-dddddd, #ddd)",borderRadius:3,fontSize:11,textAlign:"center",textAlignLast:"center"}}>
                             <option value="bag">bag</option>
                             <option value="saco">saco</option>
                           </select>
                         ) : (<>
                           <input className="print-hide" type={type} value={row[field]||(type==="number"?"":"")} onChange={e=>upd(i,field,e.target.value)}
                             placeholder={field.startsWith("data")||field==="previsaoColheita"?"dd/mm/aaaa":""}
-                            style={{width:"100%",minWidth:width||(type==="number"?55:80),padding:"3px 5px",border:"1px solid #ddd",borderRadius:3,fontSize:11,textAlign:dataAlign||"center"}}/>
+                            style={{width:"100%",minWidth:width||(type==="number"?55:80),padding:"3px 5px",border:"1px solid var(--t-bd-dddddd, #ddd)",borderRadius:3,fontSize:11,textAlign:dataAlign||"center"}}/>
                           {/* Versão só pra impressão: <input> não quebra linha mesmo com CSS —
                               texto maior que a caixa fica cortado por dentro, invisível. Isto é
                               texto comum, que quebra linha normal: nunca perde conteúdo, na pior
@@ -3256,13 +3294,13 @@ function PlanejamentoTable({data, setData, tipo, cultureColors, onGerarCotacao, 
                       </td>
                     ))}
                     <td className="print-hide" style={{padding:"3px 4px",textAlign:"center",whiteSpace:"nowrap"}}>
-                      <button onClick={()=>dividirLote(i)} title="Dividir este lote/pivô ao meio (duas variedades na mesma área)" style={{background:"none",border:"none",color:cc.bg,cursor:"pointer",fontSize:13,marginRight:6}}>🔀</button>
+                      <button onClick={()=>dividirLote(i)} title="Dividir este lote/pivô ao meio (duas variedades na mesma área)" style={{background:"none",border:"none",color:tc(cc.bg,"fg"),cursor:"pointer",fontSize:13,marginRight:6}}>🔀</button>
                       <button onClick={()=>{if(window.confirm(`Remover lote "${row.lote||"sem nome"}"?`))setData(d=>d.filter((_,ri)=>ri!==i));}} style={{background:"none",border:"none",color:"#e57373",cursor:"pointer",fontSize:13}}>✕</button>
                     </td>
                   </tr>
                 );
               })}
-              {data.length===0 && <tr><td colSpan={cols.length+1} style={{padding:"20px",textAlign:"center",color:"#bbb",fontSize:12}}>Nenhum lote cadastrado.</td></tr>}
+              {data.length===0 && <tr><td colSpan={cols.length+1} style={{padding:"20px",textAlign:"center",color:"var(--t-fg-bbbbbb, #bbb)",fontSize:12}}>Nenhum lote cadastrado.</td></tr>}
             </tbody>
             <tfoot>
               <tr style={{background:cor,color:"#fff",fontWeight:700}}>
@@ -3276,7 +3314,7 @@ function PlanejamentoTable({data, setData, tipo, cultureColors, onGerarCotacao, 
       </div>
 
       {mediasPorCultura.length>0 && (
-        <div className="print-hide" style={{background:"#fff",borderRadius:10,padding:14,marginTop:12,boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
+        <div className="print-hide" style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,padding:14,marginTop:12,boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
           <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:10,flexWrap:"wrap",gap:8}}>
             <div style={{fontSize:12,fontWeight:700,color:cor,textTransform:"uppercase",letterSpacing:1}}>⚖️ Taxa média de Adubação{isVerao?" e KCl":", KCl e N Cobertura"} (kg/ha) por cultura</div>
             <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
@@ -3287,7 +3325,7 @@ function PlanejamentoTable({data, setData, tipo, cultureColors, onGerarCotacao, 
             </div>
           </div>
           {genAdubMsg!==null && (
-            <div style={{padding:"8px 14px",background:"#e8f5e9",color:"#2e7d32",borderRadius:6,fontSize:12,marginBottom:10}}>
+            <div style={{padding:"8px 14px",background:"var(--t-bg-e8f5e9, #e8f5e9)",color:"var(--t-fg-2e7d32, #2e7d32)",borderRadius:6,fontSize:12,marginBottom:10}}>
               ✓ {genAdubMsg>0 ? `${genAdubMsg} produto(s) novo(s) enviado(s) pra Cotação de Adubação.` : "Nenhum produto novo — já estavam todos na Cotação de Adubação."}
             </div>
           )}
@@ -3295,32 +3333,32 @@ function PlanejamentoTable({data, setData, tipo, cultureColors, onGerarCotacao, 
             {mediasPorCultura.map(m=>{
               const cc = cultureColors[m.cultura] || { bg:cor, light:"#f5f5f5" };
               return (
-                <div key={m.cultura} style={{background:cc.light,borderRadius:8,padding:"10px 12px",borderLeft:`3px solid ${cc.bg}`}}>
-                  <div style={{fontSize:12,fontWeight:700,color:cc.bg,marginBottom:4}}>{m.cultura} <span style={{fontWeight:400,fontSize:10,color:"#888"}}>({fmtN(m.area,1)} ha)</span></div>
-                  <div style={{fontSize:11,color:"#555"}}>Adubação: <b>{fmtN(m.mediaAdub,1)} kg/ha</b></div>
-                  <div style={{fontSize:11,color:"#555"}}>KCl: <b>{fmtN(m.mediaKcl,1)} kg/ha</b></div>
-                  {m.mediaNCob!=null && <div style={{fontSize:11,color:"#555"}}>N Cobertura: <b>{fmtN(m.mediaNCob,1)} kg/ha</b></div>}
+                <div key={m.cultura} style={{background:tc(cc.light,"bg"),borderRadius:8,padding:"10px 12px",borderLeft:`3px solid ${cc.bg}`}}>
+                  <div style={{fontSize:12,fontWeight:700,color:tc(cc.bg,"fg"),marginBottom:4}}>{m.cultura} <span style={{fontWeight:400,fontSize:10,color:"var(--t-fg-888888, #888)"}}>({fmtN(m.area,1)} ha)</span></div>
+                  <div style={{fontSize:11,color:"var(--t-fg-555555, #555)"}}>Adubação: <b>{fmtN(m.mediaAdub,1)} kg/ha</b></div>
+                  <div style={{fontSize:11,color:"var(--t-fg-555555, #555)"}}>KCl: <b>{fmtN(m.mediaKcl,1)} kg/ha</b></div>
+                  {m.mediaNCob!=null && <div style={{fontSize:11,color:"var(--t-fg-555555, #555)"}}>N Cobertura: <b>{fmtN(m.mediaNCob,1)} kg/ha</b></div>}
                 </div>
               );
             })}
           </div>
           {enviarMsg && (
-            <div style={{marginTop:12,padding:"10px 12px",background:"#f5f5f5",borderRadius:8,fontSize:11}}>
-              {enviarMsg.map((linha,i)=><div key={i} style={{color:linha.startsWith("⚠")?"#c62828":"#2e7d32",marginBottom:3}}>{linha}</div>)}
+            <div style={{marginTop:12,padding:"10px 12px",background:"var(--t-bg-f5f5f5, #f5f5f5)",borderRadius:8,fontSize:11}}>
+              {enviarMsg.map((linha,i)=><div key={i} style={{color:linha.startsWith("⚠")?"var(--t-fg-c62828, #c62828)":"var(--t-fg-2e7d32, #2e7d32)",marginBottom:3}}>{linha}</div>)}
             </div>
           )}
         </div>
       )}
 
-      <div className="print-hide" style={{background:"#fff",borderRadius:10,padding:14,marginTop:12,boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
+      <div className="print-hide" style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,padding:14,marginTop:12,boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
         <div style={{fontSize:12,fontWeight:700,color:cor,marginBottom:6,textTransform:"uppercase",letterSpacing:1}}>📝 Observações da safra</div>
         <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
           <textarea value={obs||""} onChange={e=>setObs(e.target.value)} rows={4}
             placeholder="Anotações e testes realizados durante a safra..."
-            style={{width:"100%",padding:"8px 10px",border:"1px solid #ddd",borderRadius:6,fontSize:12,resize:"vertical",boxSizing:"border-box",fontFamily:"system-ui",lineHeight:1.5}}/>
+            style={{width:"100%",padding:"8px 10px",border:"1px solid var(--t-bd-dddddd, #ddd)",borderRadius:6,fontSize:12,resize:"vertical",boxSizing:"border-box",fontFamily:"system-ui",lineHeight:1.5}}/>
           <textarea value={obs2||""} onChange={e=>setObs2(e.target.value)} rows={4}
             placeholder="Continuação das anotações..."
-            style={{width:"100%",padding:"8px 10px",border:"1px solid #ddd",borderRadius:6,fontSize:12,resize:"vertical",boxSizing:"border-box",fontFamily:"system-ui",lineHeight:1.5}}/>
+            style={{width:"100%",padding:"8px 10px",border:"1px solid var(--t-bd-dddddd, #ddd)",borderRadius:6,fontSize:12,resize:"vertical",boxSizing:"border-box",fontFamily:"system-ui",lineHeight:1.5}}/>
         </div>
       </div>
       {/* Versão só pra impressão: o campo de digitar não imprime bem (corta o texto que passa da
@@ -3336,14 +3374,14 @@ function PlanejamentoTable({data, setData, tipo, cultureColors, onGerarCotacao, 
 
       {showImportCsv && (
         <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.6)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:1000,padding:16}}>
-          <div style={{background:"#fff",borderRadius:12,padding:22,width:"min(720px,95vw)",maxHeight:"88vh",overflowY:"auto"}}>
+          <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:12,padding:22,width:"min(720px,95vw)",maxHeight:"88vh",overflowY:"auto"}}>
             <div style={{fontSize:16,fontWeight:800,color:cor,marginBottom:4}}>📥 Importar planilha pro Planejamento</div>
-            <div style={{fontSize:12,color:"#888",marginBottom:14}}>Arquivo .xlsx ou .csv com duas colunas: <b>Lote</b> e <b>Texto</b>. Cada lote reconhecido recebe o texto no campo escolhido abaixo.</div>
+            <div style={{fontSize:12,color:"var(--t-fg-888888, #888)",marginBottom:14}}>Arquivo .xlsx ou .csv com duas colunas: <b>Lote</b> e <b>Texto</b>. Cada lote reconhecido recebe o texto no campo escolhido abaixo.</div>
 
             <div style={{marginBottom:12}}>
-              <div style={{fontSize:11,color:"#888",marginBottom:4}}>Campo a preencher</div>
+              <div style={{fontSize:11,color:"var(--t-fg-888888, #888)",marginBottom:4}}>Campo a preencher</div>
               <select value={importCampo} onChange={e=>{setImportCampo(e.target.value);setImportPreview(null);}}
-                style={{padding:"7px 10px",border:"1px solid #ccc",borderRadius:6,fontSize:13}}>
+                style={{padding:"7px 10px",border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:6,fontSize:13}}>
                 {CAMPOS_IMPORTAVEIS.map(c => <option key={c[0]} value={c[0]}>{c[1]}</option>)}
               </select>
             </div>
@@ -3352,14 +3390,14 @@ function PlanejamentoTable({data, setData, tipo, cultureColors, onGerarCotacao, 
               <input type="file" accept=".xlsx,.xls,.csv" onChange={e=>{ if(e.target.files[0]) handleImportCsvFile(e.target.files[0]); }}
                 style={{fontSize:12,marginBottom:10}}/>
             )}
-            {importErro && <div style={{padding:"8px 12px",background:"#ffebee",color:"#c62828",borderRadius:6,fontSize:12,marginBottom:10}}>{importErro}</div>}
+            {importErro && <div style={{padding:"8px 12px",background:"var(--t-bg-ffebee, #ffebee)",color:"var(--t-fg-c62828, #c62828)",borderRadius:6,fontSize:12,marginBottom:10}}>{importErro}</div>}
 
             {importPreview && (<>
-              <div style={{fontSize:11,color:"#888",marginBottom:8}}>Confira o lote de cada linha antes de aplicar — corrija manualmente onde não bateu.</div>
-              <div style={{maxHeight:"40vh",overflowY:"auto",border:"1px solid #eee",borderRadius:8,marginBottom:14}}>
+              <div style={{fontSize:11,color:"var(--t-fg-888888, #888)",marginBottom:8}}>Confira o lote de cada linha antes de aplicar — corrija manualmente onde não bateu.</div>
+              <div style={{maxHeight:"40vh",overflowY:"auto",border:"1px solid var(--t-bd-eeeeee, #eee)",borderRadius:8,marginBottom:14}}>
                 <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
                   <thead>
-                    <tr style={{background:"#f5f5f5"}}>
+                    <tr style={{background:"var(--t-bg-f5f5f5, #f5f5f5)"}}>
                       <th style={{padding:"6px 8px",textAlign:"left"}}>Linha da planilha</th>
                       <th style={{padding:"6px 8px",textAlign:"left"}}>Lote no Planejamento</th>
                       <th style={{padding:"6px 8px",textAlign:"left"}}>Texto a aplicar</th>
@@ -3367,15 +3405,15 @@ function PlanejamentoTable({data, setData, tipo, cultureColors, onGerarCotacao, 
                   </thead>
                   <tbody>
                     {importPreview.map((row,i)=>(
-                      <tr key={i} style={{background:row.matchIdx<0?"#fff8e1":i%2===0?"#fff":"#fafafa"}}>
-                        <td style={{padding:"6px 8px",color:"#666"}}>{row.loteCsv}</td>
+                      <tr key={i} style={{background:row.matchIdx<0?"var(--t-bg-fff8e1, #fff8e1)":i%2===0?"var(--t-bg-ffffff, #fff)":"var(--t-bg-fafafa, #fafafa)"}}>
+                        <td style={{padding:"6px 8px",color:"var(--t-fg-666666, #666)"}}>{row.loteCsv}</td>
                         <td style={{padding:"6px 8px"}}>
                           <select value={row.matchIdx} onChange={e=>{
                               const v = parseInt(e.target.value);
                               setImportPreview(p => p.map((r,ri)=>ri===i?{...r,matchIdx:v}:r));
                             }}
-                            style={{padding:"3px 5px",border:"1px solid #ccc",borderRadius:4,fontSize:12,width:"100%",
-                              background:row.matchIdx<0?"#fff3e0":"#fff"}}>
+                            style={{padding:"3px 5px",border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:4,fontSize:12,width:"100%",
+                              background:row.matchIdx<0?"var(--t-bg-fff3e0, #fff3e0)":"var(--t-bg-ffffff, #fff)"}}>
                             <option value={-1}>— não encontrado, pular —</option>
                             {data.map((d,di) => <option key={d.id||di} value={di}>{d.lote||"(sem nome)"}</option>)}
                           </select>
@@ -3386,13 +3424,13 @@ function PlanejamentoTable({data, setData, tipo, cultureColors, onGerarCotacao, 
                   </tbody>
                 </table>
               </div>
-              <div style={{fontSize:11,color:"#999",marginBottom:12}}>
+              <div style={{fontSize:11,color:"var(--t-fg-999999, #999)",marginBottom:12}}>
                 {importPreview.filter(r=>r.matchIdx>=0).length} de {importPreview.length} linha(s) serão aplicadas.
               </div>
             </>)}
 
             <div style={{display:"flex",gap:8,justifyContent:"flex-end"}}>
-              <button onClick={()=>{setShowImportCsv(false);setImportPreview(null);}} style={{padding:"8px 16px",background:"#eee",border:"none",borderRadius:6,fontSize:12,cursor:"pointer"}}>Cancelar</button>
+              <button onClick={()=>{setShowImportCsv(false);setImportPreview(null);}} style={{padding:"8px 16px",background:"var(--t-bg-eeeeee, #eee)",border:"none",borderRadius:6,fontSize:12,cursor:"pointer"}}>Cancelar</button>
               {importPreview && (
                 <button onClick={confirmarImportCsv} disabled={!importPreview.some(r=>r.matchIdx>=0)}
                   style={{padding:"8px 16px",background:cor,border:"none",borderRadius:6,color:"#fff",fontSize:12,fontWeight:700,cursor:"pointer",opacity:importPreview.some(r=>r.matchIdx>=0)?1:0.5}}>
@@ -3596,7 +3634,7 @@ function TSKitSulcoView({data, setData, titulo, cor, cultureColors, dProg, onRef
   return (
     <div style={{padding:14}}>
       <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:14,flexWrap:"wrap",gap:8}}>
-        <div style={{fontSize:16,fontWeight:800,color:cor||"#1a3a1a"}}>{titulo}</div>
+        <div style={{fontSize:16,fontWeight:800,color:cor||"var(--t-fg-1a3a1a, #1a3a1a)"}}>{titulo}</div>
         <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
           {/* Aparece sempre, inclusive sem nenhuma linha automática na tela: é justamente quando
               elas foram removidas que o usuário precisa refazer. */}
@@ -3614,80 +3652,80 @@ function TSKitSulcoView({data, setData, titulo, cor, cultureColors, dProg, onRef
               onRefazer(apagarManuais);
             }}
             title="Apaga as linhas marcadas com 🔗 auto e remonta a partir da Programação. Linha criada à mão nesta tela não é afetada."
-            style={{padding:"7px 14px",background:"#fff3e0",border:"1px solid #ffb74d",borderRadius:6,color:"#e65100",fontSize:12,fontWeight:700,cursor:"pointer"}}>🔄 Refazer da Programação</button>
+            style={{padding:"7px 14px",background:"var(--t-bg-fff3e0, #fff3e0)",border:"1px solid #ffb74d",borderRadius:6,color:"var(--t-fg-e65100, #e65100)",fontSize:12,fontWeight:700,cursor:"pointer"}}>🔄 Refazer da Programação</button>
           <button onClick={exportarPDF} title="Baixa o PDF do TS / Kit Sulco, já com as cores — pra imprimir pelo celular sem o verde sumir" style={{padding:"7px 14px",background:"#c62828",border:"none",borderRadius:6,color:"#fff",fontSize:12,fontWeight:700,cursor:"pointer"}}>📄 Exportar PDF</button>
           <button onClick={exportarWord} style={{padding:"7px 14px",background:"#1565C0",border:"none",borderRadius:6,color:"#fff",fontSize:12,fontWeight:700,cursor:"pointer"}}>📄 Exportar Word</button>
           <button onClick={()=>adicionar()} style={{padding:"7px 14px",background:cor||"#2e7d32",border:"none",borderRadius:6,color:"#fff",fontSize:12,fontWeight:700,cursor:"pointer"}}>+ Adicionar</button>
         </div>
       </div>
-      <div className="print-hide" style={{fontSize:11,color:"#888",marginBottom:12,lineHeight:1.5}}>
-        Linha com <b style={{color:"#00695c"}}>🔗 auto</b> vem da Programação — os produtos se editam lá, na categoria TS ou Kit Sulco.
+      <div className="print-hide" style={{fontSize:11,color:"var(--t-fg-888888, #888)",marginBottom:12,lineHeight:1.5}}>
+        Linha com <b style={{color:"var(--t-fg-00695c, #00695c)"}}>🔗 auto</b> vem da Programação — os produtos se editam lá, na categoria TS ou Kit Sulco.
         O nome da variedade pode ser trocado aqui; trocado uma vez, ele para de acompanhar a Programação.
         <br/>
         Na Observação de cada produto, lá na Programação: <b>em branco</b> ou <b>"todas as variedades"</b> = vai em todas ·
         <b> "só Tormenta"</b> = vai só nela · <b>"exceto Tormenta / Neo 700 I2X tratada"</b> = vai em todas menos nessas.
         Qualquer outra anotação ("Nematicida", "225 hectares") é só lembrete e não separa variedade.
         <br/>
-        Os textos aqui podem ser editados à mão. O campo que você mexer ganha <b style={{color:"#e65100"}}>✏️ editado à mão</b> e
+        Os textos aqui podem ser editados à mão. O campo que você mexer ganha <b style={{color:"var(--t-fg-e65100, #e65100)"}}>✏️ editado à mão</b> e
         para de acompanhar a Programação — <b>🔄 Refazer da Programação</b> volta ele pro automático.
       </div>
       {Object.entries(grouped).map(([cult,rows])=>{
         const cc = cultureColors[cult] || {bg:"#37474f",light:"#f5f5f5",accent:"#546e7a"};
         return (
-          <div key={cult} style={{background:"#fff",borderRadius:10,overflow:"hidden",boxShadow:"0 1px 4px rgba(0,0,0,0.08)",marginBottom:12}}>
+          <div key={cult} style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,overflow:"hidden",boxShadow:"0 1px 4px rgba(0,0,0,0.08)",marginBottom:12}}>
             <div style={{background:cc.bg,color:"#fff",padding:"10px 14px",fontWeight:700,fontSize:13}}>{cult}</div>
             {rows.map((row,i)=>(
-              <div key={row.id} style={{padding:14,borderBottom:"1px solid #f0f0f0",background:i%2===0?"#fff":"#fafafa"}}>
+              <div key={row.id} style={{padding:14,borderBottom:"1px solid var(--t-bd-f0f0f0, #f0f0f0)",background:i%2===0?"var(--t-bg-ffffff, #fff)":"var(--t-bg-fafafa, #fafafa)"}}>
                 <div style={{marginBottom:8}}>
-                  <div style={{fontSize:10,color:"#888",marginBottom:3,textTransform:"uppercase"}}>Cultura</div>
+                  <div style={{fontSize:10,color:"var(--t-fg-888888, #888)",marginBottom:3,textTransform:"uppercase"}}>Cultura</div>
                   <select value={row.cultura} onChange={e=>upd(row.id,"cultura",e.target.value)}
-                    style={{padding:"6px 8px",border:"1px solid #ddd",borderRadius:5,fontSize:12}}>
+                    style={{padding:"6px 8px",border:"1px solid var(--t-bd-dddddd, #ddd)",borderRadius:5,fontSize:12}}>
                     {["Soja","Milho","Feijão","Feijão Irrigado","Trigo","Sorgo"].map(c=><option key={c}>{c}</option>)}
                   </select>
                 </div>
                 <div style={{marginBottom:8}}>
-                  <div style={{fontSize:10,color:"#888",marginBottom:3,textTransform:"uppercase",display:"flex",alignItems:"center",gap:6}}>
+                  <div style={{fontSize:10,color:"var(--t-fg-888888, #888)",marginBottom:3,textTransform:"uppercase",display:"flex",alignItems:"center",gap:6}}>
                     Variedade/Híbrido
-                    {row.origemKey && <span title="Dose por 100kg e Kit Sulco vêm automáticos da Programação" style={{background:"#e0f2f1",color:"#00695c",borderRadius:8,padding:"1px 7px",fontSize:9,textTransform:"none",fontWeight:700}}>🔗 auto</span>}
-                    {!row.origemKey && <span data-ts-manual="1" title="Linha criada à mão (ou de safra anterior): não acompanha a Programação. O 🔄 Refazer pergunta se apaga." style={{background:"#fff3e0",color:"#b26a00",borderRadius:8,padding:"1px 7px",fontSize:9,textTransform:"none",fontWeight:700}}>✋ à mão</span>}
+                    {row.origemKey && <span title="Dose por 100kg e Kit Sulco vêm automáticos da Programação" style={{background:"var(--t-bg-e0f2f1, #e0f2f1)",color:"var(--t-fg-00695c, #00695c)",borderRadius:8,padding:"1px 7px",fontSize:9,textTransform:"none",fontWeight:700}}>🔗 auto</span>}
+                    {!row.origemKey && <span data-ts-manual="1" title="Linha criada à mão (ou de safra anterior): não acompanha a Programação. O 🔄 Refazer pergunta se apaga." style={{background:"var(--t-bg-fff3e0, #fff3e0)",color:"var(--t-fg-b26a00, #b26a00)",borderRadius:8,padding:"1px 7px",fontSize:9,textTransform:"none",fontWeight:700}}>✋ à mão</span>}
                   </div>
                   <input value={row.variedade||""} onChange={e=>upd(row.id,"variedade",e.target.value)}
-                    style={{width:"100%",padding:"6px 8px",border:"1px solid #ddd",borderRadius:5,fontSize:12,boxSizing:"border-box"}}/>
+                    style={{width:"100%",padding:"6px 8px",border:"1px solid var(--t-bd-dddddd, #ddd)",borderRadius:5,fontSize:12,boxSizing:"border-box"}}/>
                 </div>
                 <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:8}}>
                   {[["dose100kg","Dose por 100 kg de Semente","TS"],["kitSulco","Kit Sulco (dose/ha)","Kit Sulco"]].map(([campo,rotulo,catProg])=>{
                     const editado = campoEditadoAMao(row, campo);
                     return (
                       <div key={campo}>
-                        <div style={{fontSize:10,color:"#888",marginBottom:3,textTransform:"uppercase",display:"flex",alignItems:"center",gap:6,flexWrap:"wrap"}}>
+                        <div style={{fontSize:10,color:"var(--t-fg-888888, #888)",marginBottom:3,textTransform:"uppercase",display:"flex",alignItems:"center",gap:6,flexWrap:"wrap"}}>
                           {rotulo}
                           {editado && <span title={"Você editou este texto aqui, então ele parou de acompanhar a categoria "+catProg+" da Programação. Use 🔄 Refazer da Programação pra voltar ao automático."}
-                            style={{background:"#fff3e0",color:"#e65100",borderRadius:8,padding:"1px 7px",fontSize:9,textTransform:"none",fontWeight:700}}>✏️ editado à mão</span>}
+                            style={{background:"var(--t-bg-fff3e0, #fff3e0)",color:"var(--t-fg-e65100, #e65100)",borderRadius:8,padding:"1px 7px",fontSize:9,textTransform:"none",fontWeight:700}}>✏️ editado à mão</span>}
                         </div>
                         <textarea value={row[campo]||""} onChange={e=>upd(row.id,campo,e.target.value)} rows={5}
                           title={row.origemKey && !editado ? "Vem da categoria "+catProg+" da Programação. Pode editar aqui — a partir daí este texto para de acompanhar a Programação." : undefined}
-                          style={{width:"100%",padding:"6px 8px",border:"1px solid "+(editado?"#ffb74d":"#ddd"),borderRadius:5,fontSize:12,resize:"vertical",boxSizing:"border-box",fontFamily:"system-ui",lineHeight:1.6,background:"#fff",color:"#000"}}/>
+                          style={{width:"100%",padding:"6px 8px",border:"1px solid "+(editado?"#ffb74d":"var(--t-bd-dddddd, #ddd)"),borderRadius:5,fontSize:12,resize:"vertical",boxSizing:"border-box",fontFamily:"system-ui",lineHeight:1.6,background:"var(--t-bg-ffffff, #fff)",color:"var(--t-fg-000000, #000)"}}/>
                       </div>
                     );
                   })}
                 </div>
                 <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
                   <div style={{flex:1,marginRight:10}}>
-                    <div style={{fontSize:10,color:"#888",marginBottom:3,textTransform:"uppercase"}}>Observações</div>
+                    <div style={{fontSize:10,color:"var(--t-fg-888888, #888)",marginBottom:3,textTransform:"uppercase"}}>Observações</div>
                     <input value={row.obs||""} onChange={e=>upd(row.id,"obs",e.target.value)}
-                      style={{width:"100%",padding:"6px 8px",border:"1px solid #ddd",borderRadius:5,fontSize:12,boxSizing:"border-box"}}/>
+                      style={{width:"100%",padding:"6px 8px",border:"1px solid var(--t-bd-dddddd, #ddd)",borderRadius:5,fontSize:12,boxSizing:"border-box"}}/>
                   </div>
-                  <button onClick={()=>remover(row.id)} style={{background:"#ffebee",border:"none",borderRadius:5,color:"#c62828",padding:"6px 10px",cursor:"pointer",fontSize:12,marginTop:16}}>✕ Remover</button>
+                  <button onClick={()=>remover(row.id)} style={{background:"var(--t-bg-ffebee, #ffebee)",border:"none",borderRadius:5,color:"var(--t-fg-c62828, #c62828)",padding:"6px 10px",cursor:"pointer",fontSize:12,marginTop:16}}>✕ Remover</button>
                 </div>
               </div>
             ))}
             <div style={{padding:"10px 14px"}}>
-              <button onClick={()=>adicionar(cult)} style={{background:"none",border:"1px dashed "+(cc.accent||"#999"),color:cc.accent||"#666",borderRadius:5,padding:"5px 12px",cursor:"pointer",fontSize:12}}>+ Adicionar variedade em {cult}</button>
+              <button onClick={()=>adicionar(cult)} style={{background:"none",border:"1px dashed "+(cc.accent||"#999"),color:tc(cc.accent,"fg")||"var(--t-fg-666666, #666)",borderRadius:5,padding:"5px 12px",cursor:"pointer",fontSize:12}}>+ Adicionar variedade em {cult}</button>
             </div>
           </div>
         );
       })}
-      {data.length===0 && <div style={{background:"#fff",borderRadius:10,padding:30,textAlign:"center",color:"#aaa",boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>Nenhum tratamento cadastrado ainda.</div>}
+      {data.length===0 && <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,padding:30,textAlign:"center",color:"var(--t-fg-aaaaaa, #aaa)",boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>Nenhum tratamento cadastrado ainda.</div>}
     </div>
   );
 }
@@ -3767,6 +3805,25 @@ function App() {
   const [roleLoginError, setRoleLoginError] = useState("");
 
   const [appView, setAppView]             = useState(() => loadRole()==="equipe" ? "pecas" : "dashboard");
+  // Tema da tela: "escuro" (padrão desde 2027) ou "claro" (o visual antigo). Fica no aparelho.
+  // O index.html já aplica antes do app carregar, pra não piscar claro.
+  const [tema, setTema] = useState(() => { try { return localStorage.getItem("gcagro_tema") || "escuro"; } catch { return "escuro"; } });
+  useEffect(() => { try { localStorage.setItem("gcagro_tema", tema); } catch {} document.documentElement.setAttribute("data-tema", tema); }, [tema]);
+  const trocarTema = () => { const novo = tema === "escuro" ? "claro" : "escuro"; document.documentElement.setAttribute("data-tema", novo); setTema(novo); };
+  // Impressão / PDF do navegador sai sempre no visual claro: troca pro claro antes de imprimir e
+  // volta depois. flushSync faz a tela redesenhar antes do navegador montar a página.
+  useEffect(() => {
+    let voltar = false;
+    const antes = () => {
+      if (document.documentElement.getAttribute("data-tema") !== "escuro") return;
+      voltar = true; document.documentElement.setAttribute("data-tema", "claro");
+      try { ReactDOM.flushSync(() => setTema("claro")); } catch (e) { setTema("claro"); }
+    };
+    const depois = () => { if (!voltar) return; voltar = false; document.documentElement.setAttribute("data-tema", "escuro"); setTema("escuro"); };
+    window.addEventListener("beforeprint", antes); window.addEventListener("afterprint", depois);
+    return () => { window.removeEventListener("beforeprint", antes); window.removeEventListener("afterprint", depois); };
+  }, []);
+  const temaEscuro = tema === "escuro";
   const [sidebarOpen, setSidebarOpen]     = useState(false);
   const [activeCultureVerao, setActiveCultureVerao] = useState("Soja");
   const [activeCultureInverno, setActiveCultureInverno] = useState("Milho");
@@ -4907,7 +4964,12 @@ function App() {
   const setActiveCulture = isVerao ? setActiveCultureVerao : setActiveCultureInverno;
   const cultureColors = isVerao ? CULTURE_COLORS_VERAO : CULTURE_COLORS_INVERNO;
   const culture = data[activeCulture] || { area:0, ativo:true, op_costs:{}, categories:[] };
-  const colors = cultureColors[activeCulture] || { bg:"#37474f", light:"#f5f5f5", accent:"#546e7a", badge:"#78909c" };
+  const colorsBase = cultureColors[activeCulture] || { bg:"#37474f", light:"#f5f5f5", accent:"#546e7a", badge:"#78909c" };
+  // No tema escuro: fundo claro da cultura vira o tom escuro dela, e as cores de texto clareiam.
+  // bgTxt = a cor da cultura quando usada como TEXTO (no claro é a própria bg, escura).
+  const colors = temaEscuro
+    ? { ...colorsBase, light: corEscura(colorsBase.light, "bg"), accent: corEscura(colorsBase.accent, "fg"), bgTxt: corEscura(colorsBase.bg, "fg") }
+    : { ...colorsBase, bgTxt: colorsBase.bg };
 
   // ── Cotação context helpers ──
   function getCotData(ctx) {
@@ -5478,8 +5540,8 @@ function App() {
       <select value="" data-mover-produto="1" title="Mudar a posição deste produto na lista"
         onChange={e => { const v = e.target.value; if (v !== "") moverProduto(catIdx, prodIdx, Number(v)); }}
         style={compacto
-          ? { width:24, height:22, padding:0, fontSize:13, border:"1px solid #ddd", borderRadius:4, background:"#fff", color:"#666", cursor:"pointer", textAlign:"center", textAlignLast:"center", appearance:"none", WebkitAppearance:"none", MozAppearance:"none" }
-          : { padding:"3px 6px", fontSize:12, border:"1px solid #ddd", borderRadius:4, background:"#fff", color:"#555", cursor:"pointer" }}>
+          ? { width:24, height:22, padding:0, fontSize:13, border:"1px solid var(--t-bd-dddddd, #ddd)", borderRadius:4, background:"var(--t-bg-ffffff, #fff)", color:"var(--t-fg-666666, #666)", cursor:"pointer", textAlign:"center", textAlignLast:"center", appearance:"none", WebkitAppearance:"none", MozAppearance:"none" }
+          : { padding:"3px 6px", fontSize:12, border:"1px solid var(--t-bd-dddddd, #ddd)", borderRadius:4, background:"var(--t-bg-ffffff, #fff)", color:"var(--t-fg-555555, #555)", cursor:"pointer" }}>
         <option value="">{compacto ? "↕" : "↕ Mover para…"}</option>
         {prodIdx > 0 && <option value={-1}>↑ para o topo</option>}
         {produtos.map((o, i) => (i === prodIdx || i === prodIdx - 1) ? null :
@@ -6834,8 +6896,8 @@ function App() {
     );
     return (
       <span onClick={()=>setEditingRecordCell(editKey)} style={{cursor:"pointer",display:"block",textAlign:align||"left",minWidth:30}} title="Clique para editar">
-        {value===""||value==null?<span style={{color:"#ccc"}}>—</span>:value}
-        <span style={{fontSize:8,color:"#bbb",marginLeft:4}}>✏</span>
+        {value===""||value==null?<span style={{color:"var(--t-fg-cccccc, #ccc)"}}>—</span>:value}
+        <span style={{fontSize:8,color:"var(--t-fg-bbbbbb, #bbb)",marginLeft:4}}>✏</span>
       </span>
     );
   };
@@ -6892,7 +6954,7 @@ function App() {
       onFocus={()=>setEditingCell({catIdx,prodIdx,field})}
       style={{cursor:"pointer",display:"block",minWidth:30,outline:"none",...(truncate?{whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}:null)}}
       title={truncate ? (value||"Clique para editar") : "Clique para editar"}>
-      {value||<span style={{color:"#ccc"}}>—</span>}<span style={{fontSize:8,color:"#bbb",marginLeft:2}}>✏</span>
+      {value||<span style={{color:"var(--t-fg-cccccc, #ccc)"}}>—</span>}<span style={{fontSize:8,color:"var(--t-fg-bbbbbb, #bbb)",marginLeft:2}}>✏</span>
     </span>;
   };
 
@@ -6907,7 +6969,7 @@ function App() {
       <textarea ref={ref} defaultValue={value||""} rows={1}
         onInput={e=>ajustarAltura(e.target)}
         onBlur={e=>updateField(catIdx,prodIdx,"obs",e.target.value)}
-        style={{width:"100%",padding:boxed?"6px 8px":"4px 6px",fontSize:boxed?13:11,border:"1px solid "+(boxed?"#e0e0e0":"transparent"),borderRadius:4,background:"transparent",resize:"none",overflow:"hidden",fontFamily:"inherit",color:boxed?"#333":"#888",textAlign:align,display:"block"}}/>
+        style={{width:"100%",padding:boxed?"6px 8px":"4px 6px",fontSize:boxed?13:11,border:"1px solid "+(boxed?"var(--t-bd-e0e0e0, #e0e0e0)":"transparent"),borderRadius:4,background:"transparent",resize:"none",overflow:"hidden",fontFamily:"inherit",color:boxed?"var(--t-fg-333333, #333)":"var(--t-fg-888888, #888)",textAlign:align,display:"block"}}/>
     );
   };
 
@@ -6918,7 +6980,7 @@ function App() {
 
   // ── NAV ──
   const isCotView = appView.startsWith("cot_");
-  const navBg = appView==="dashboard" ? "#1a5c2e" : isCotView ? "#0d1e36" : appView.startsWith("prog_inv")||appView.startsWith("resumo_inv") ? "#2c1810" : colors.bg;
+  const navBg = appView==="dashboard" ? (temaEscuro ? "#15130F" : "#1a5c2e") : temaEscuro && !isCotView ? "#15130F" : isCotView ? "#0d1e36" : appView.startsWith("prog_inv")||appView.startsWith("resumo_inv") ? "#2c1810" : colors.bg;
 
   const MAIN_TABS = [
     { id:"dashboard",      label:"Dashboard",           icon:"grid", group:null },
@@ -6976,8 +7038,8 @@ function App() {
     if (appView.startsWith("cot_")) { setCotScreen("login"); setCotRole(null); }
   }, [appView]);
 
-  const tintColor = isCotView ? "10,22,40" : appView.includes("inv") ? "26,15,0" : "240,244,248";
-  const tintAlpha = isCotView || appView.includes("inv") ? 0.82 : 0.86;
+  const tintColor = isCotView ? "10,22,40" : temaEscuro ? "27,25,21" : appView.includes("inv") ? "26,15,0" : "240,244,248";
+  const tintAlpha = temaEscuro && !isCotView ? 0.95 : isCotView || appView.includes("inv") ? 0.82 : 0.86;
 
   // ══════════════════════════════════════════════════════
   // LINK DE FORNECEDOR (?token=...&safra=...&tipo=...): acesso direto só àquela cotação, sem
@@ -7039,9 +7101,9 @@ function App() {
           <div style={{fontSize:26,marginBottom:10}}>🌿</div>
           {linkFornTimedOut ? (<>
             <div style={{fontSize:14,color:"#ff6b6b",fontWeight:700,marginBottom:4}}>Link inválido ou expirado</div>
-            <div style={{fontSize:12,color:"#5a7a9a"}}>Peça um novo link de convite.</div>
+            <div style={{fontSize:12,color:"var(--t-fg-5a7a9a, #5a7a9a)"}}>Peça um novo link de convite.</div>
           </>) : (
-            <div style={{fontSize:14,color:"#5a7a9a"}}>Carregando cotação…</div>
+            <div style={{fontSize:14,color:"var(--t-fg-5a7a9a, #5a7a9a)"}}>Carregando cotação…</div>
           )}
         </div>
       </div>
@@ -7072,7 +7134,7 @@ function App() {
             <div style={{fontSize:15,fontWeight:700,color:"#e8f4fd"}}>Fornecedor: <span style={{color}}>{linkFornMatch.nome}</span></div>
           </div>
           <div style={{display:"flex",alignItems:"center",gap:10}}>
-            <span style={{fontSize:11,color:"#5a7a9a"}}>{filled}/{produtos.length} preenchidos</span>
+            <span style={{fontSize:11,color:"var(--t-fg-5a7a9a, #5a7a9a)"}}>{filled}/{produtos.length} preenchidos</span>
             <button onClick={handleCotSaveLink} style={{padding:"9px 20px",background:cotSaved?"#2e7d32":"linear-gradient(135deg,#1565C0,#0d47a1)",border:"none",borderRadius:7,color:"#fff",fontSize:12,fontWeight:700,cursor:"pointer"}}>
               {cotSaved?"✓ Salvo!":"Salvar"}
             </button>
@@ -7096,7 +7158,7 @@ function App() {
                 <div style={{fontSize:10,letterSpacing:3,color,textTransform:"uppercase",marginBottom:8,paddingBottom:5,borderBottom:`1px solid ${color}33`}}>{cat}</div>
                 <div style={{display:"grid",gridTemplateColumns:`1fr 130px 150px 60px 100px ${showIA?"80px ":""}${vencsAtivos.map(()=>"140px").join(" ")}`,gap:1,background:"#1e3a5f22"}}>
                   {["Produto","Seu produto (nome comercial)","Observação (ex: dose do seu produto)","Unid.","Qtd. Total",...(showIA?["I.A."]:[]),...vencsAtivos.map(vk=>`Preço (${vencLabels[vk]})`)].map((h,hi)=>(
-                    <div key={hi} style={{padding:"7px 10px",background:"#111d35",fontSize:10,color:"#5a7a9a",letterSpacing:1,textTransform:"uppercase"}}>{h}</div>
+                    <div key={hi} style={{padding:"7px 10px",background:"#111d35",fontSize:10,color:"var(--t-fg-5a7a9a, #5a7a9a)",letterSpacing:1,textTransform:"uppercase"}}>{h}</div>
                   ))}
                   {prods.map((p,i)=>{
                     const key=p.nome.toLowerCase();
@@ -7115,9 +7177,9 @@ function App() {
                             onChange={e=>setMyPrices(prev=>({...prev,[key]:{...(prev[key]||{}),obs:e.target.value}}))}
                             style={{width:"100%",padding:"5px 9px",background:"#0a1628",border:`1px solid ${color}44`,borderRadius:5,color:"#e8f4fd",fontSize:11,outline:"none",boxSizing:"border-box"}}/>
                         </div>
-                        <div style={{padding:"9px 10px",background:bg,fontSize:11,color:"#5a7a9a",textAlign:"center"}}>{p.unidade}</div>
+                        <div style={{padding:"9px 10px",background:bg,fontSize:11,color:"var(--t-fg-5a7a9a, #5a7a9a)",textAlign:"center"}}>{p.unidade}</div>
                         <div style={{padding:"9px 10px",background:bg,fontSize:11,color:"#7a9ab8",textAlign:"right"}}>{fmtQtd(p.qtd_total)}</div>
-                        {showIA && <div style={{padding:"9px 10px",background:bg,fontSize:10,color:"#5a7a9a"}}>{p.ingrediente_ativo||"—"}</div>}
+                        {showIA && <div style={{padding:"9px 10px",background:bg,fontSize:10,color:"var(--t-fg-5a7a9a, #5a7a9a)"}}>{p.ingrediente_ativo||"—"}</div>}
                         {vencsAtivos.map(vk=>{
                           const val = entry[vk]!==undefined?entry[vk]:"";
                           return (
@@ -7125,7 +7187,7 @@ function App() {
                               <input type="number" step="0.01" min="0" value={val}
                                 onChange={e=>setMyPrices(prev=>({...prev,[key]:{...(prev[key]||{}),[vk]:e.target.value===""?"":parseFloat(e.target.value)}}))}
                                 placeholder="0,00"
-                                style={{width:"100%",padding:"5px 9px",background:val>0?"#0d2a4a":"#0a1628",border:`1px solid ${val>0?color+"88":"#1e3a5f"}`,borderRadius:5,color:val>0?"#e8f4fd":"#5a7a9a",fontSize:12,outline:"none",boxSizing:"border-box",textAlign:"right"}}/>
+                                style={{width:"100%",padding:"5px 9px",background:val>0?"#0d2a4a":"#0a1628",border:`1px solid ${val>0?color+"88":"#1e3a5f"}`,borderRadius:5,color:val>0?"#e8f4fd":"var(--t-fg-5a7a9a, #5a7a9a)",fontSize:12,outline:"none",boxSizing:"border-box",textAlign:"right"}}/>
                             </div>
                           );
                         })}
@@ -7155,7 +7217,7 @@ function App() {
 
         <div style={{marginBottom:18}}>
           <div style={{fontSize:11,color:"#8fb89c",textTransform:"uppercase",letterSpacing:1,marginBottom:8}}>👷 Equipe (chefe / funcionário)</div>
-          <div style={{fontSize:12,color:"#6a9a7a",marginBottom:10}}>Acesso direto ao Estoque de Peças, sem senha.</div>
+          <div style={{fontSize:12,color:"var(--t-fg-6a9a7a, #6a9a7a)",marginBottom:10}}>Acesso direto ao Estoque de Peças, sem senha.</div>
           <button onClick={loginEquipe}
             style={{width:"100%",padding:"13px",background:"rgba(255,255,255,0.08)",border:"1px solid rgba(255,255,255,0.15)",borderRadius:8,color:"#fff",fontSize:14,fontWeight:700,cursor:"pointer"}}>
             🔧 Entrar como equipe
@@ -7171,7 +7233,7 @@ function App() {
             style={{width:"100%",padding:"12px 14px",background:"#0d1f14",border:"1px solid rgba(255,255,255,0.15)",borderRadius:8,color:"#fff",fontSize:14,outline:"none",boxSizing:"border-box",marginBottom:roleLoginError?8:12}}/>
           {roleLoginError && <div style={{color:"#ff6b6b",fontSize:12,marginBottom:10}}>{roleLoginError}</div>}
           <button onClick={loginDono} disabled={!roleLoginPass}
-            style={{width:"100%",padding:"13px",background:roleLoginPass?"linear-gradient(135deg,#2e7d32,#1b5e20)":"#2a3d2f",border:"none",borderRadius:8,color:"#fff",fontSize:14,fontWeight:700,cursor:roleLoginPass?"pointer":"not-allowed"}}>
+            style={{width:"100%",padding:"13px",background:roleLoginPass?"linear-gradient(135deg,#2e7d32,var(--t-bg-1b5e20, #1b5e20))":"#2a3d2f",border:"none",borderRadius:8,color:"#fff",fontSize:14,fontWeight:700,cursor:roleLoginPass?"pointer":"not-allowed"}}>
             Entrar como dono
           </button>
         </div>
@@ -7181,7 +7243,7 @@ function App() {
         <div>
           <div style={{fontSize:11,color:"#8fb89c",textTransform:"uppercase",letterSpacing:1,marginBottom:8}}>🚜 Fornecedor</div>
           {!fornManualTipo ? (<>
-            <div style={{fontSize:12,color:"#6a9a7a",marginBottom:10}}>Recebeu um link de convite? Abra ele direto. Perdeu a mensagem? Digite seu token aqui.</div>
+            <div style={{fontSize:12,color:"var(--t-fg-6a9a7a, #6a9a7a)",marginBottom:10}}>Recebeu um link de convite? Abra ele direto. Perdeu a mensagem? Digite seu token aqui.</div>
             <input value={fornManualToken} onChange={e=>{setFornManualToken(e.target.value);setFornManualError("");}}
               onKeyDown={e=>e.key==="Enter"&&tentarTokenManual()} placeholder="Seu token (ex: YA-42RW)"
               style={{width:"100%",padding:"12px 14px",background:"#0d1f14",border:"1px solid rgba(255,255,255,0.15)",borderRadius:8,color:"#fff",fontSize:14,outline:"none",boxSizing:"border-box",marginBottom:fornManualError?8:12}}/>
@@ -7191,12 +7253,12 @@ function App() {
               Entrar como fornecedor
             </button>
           </>) : (<>
-            <div style={{fontSize:12,color:"#6a9a7a",marginBottom:10}}>Token certo! Qual cotação você quer preencher?</div>
+            <div style={{fontSize:12,color:"var(--t-fg-6a9a7a, #6a9a7a)",marginBottom:10}}>Token certo! Qual cotação você quer preencher?</div>
             <div style={{display:"flex",gap:8,marginBottom:8}}>
               <button onClick={()=>setFornManualSafra("verao")} style={{flex:1,padding:"12px",background:"rgba(255,255,255,0.08)",border:"1px solid rgba(255,255,255,0.15)",borderRadius:8,color:"#fff",fontSize:13,fontWeight:700,cursor:"pointer"}}>☀️ Verão</button>
               <button onClick={()=>setFornManualSafra("inv")} style={{flex:1,padding:"12px",background:"rgba(255,255,255,0.08)",border:"1px solid rgba(255,255,255,0.15)",borderRadius:8,color:"#fff",fontSize:13,fontWeight:700,cursor:"pointer"}}>❄️ Inverno</button>
             </div>
-            <div onClick={()=>{setFornManualTipo(null);setFornManualToken("");}} style={{fontSize:11,color:"#6a9a7a",cursor:"pointer",textAlign:"center"}}>‹ Voltar</div>
+            <div onClick={()=>{setFornManualTipo(null);setFornManualToken("");}} style={{fontSize:11,color:"var(--t-fg-6a9a7a, #6a9a7a)",cursor:"pointer",textAlign:"center"}}>‹ Voltar</div>
           </>)}
         </div>
       </div>
@@ -7205,7 +7267,7 @@ function App() {
 
   return (
     <>
-    <div className={printAplicacaoId?"print-hide":undefined} style={{minHeight:"100vh",fontFamily:"system-ui,sans-serif"}}>
+    <div className={printAplicacaoId?"print-hide":undefined} style={{minHeight:"100vh",fontFamily:"Manrope,system-ui,sans-serif"}}>
       {/* Foto de fundo fixa, com um véu semi-transparente por cima (cor muda por seção) para manter a leitura */}
       <div style={{position:"fixed",inset:0,zIndex:-1,
         backgroundImage:"url('images/bg-soja.jpg')",backgroundSize:"cover",backgroundPosition:"center"}}/>
@@ -7221,7 +7283,7 @@ function App() {
           <div style={{display:"flex",alignItems:"center",gap:isMobile?8:12}}>
             <button onClick={()=>setSidebarOpen(true)} aria-label="Abrir menu"
               style={{background:"rgba(255,255,255,0.12)",border:"none",borderRadius:6,color:"#fff",width:34,height:34,fontSize:17,cursor:"pointer"}}>☰</button>
-            <span style={{fontSize:isMobile?15:17,fontWeight:800,letterSpacing:1,whiteSpace:"nowrap"}}>🌿 GC Agro</span>
+            <span style={{fontSize:isMobile?16:18,fontWeight:800,letterSpacing:temaEscuro?-0.2:1,whiteSpace:"nowrap"}}>{temaEscuro ? <>GC <span style={{color:"#D9774A"}}>Agro</span></> : "🌿 GC Agro"}</span>
             <span style={{fontSize:10,opacity:0.6,background:"rgba(255,255,255,0.1)",padding:"2px 8px",borderRadius:10,whiteSpace:"nowrap"}}>{safraAtiva}</span>
             <span title="Versão publicada que este navegador carregou. Se não bater com a última publicada, recarregue com Ctrl+Shift+R."
               style={{fontSize:9,opacity:0.45,whiteSpace:"nowrap"}}>v{VERSAO_APP}</span>
@@ -7266,11 +7328,11 @@ function App() {
       {sidebarOpen && (
         <div onClick={()=>setSidebarOpen(false)} style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.5)",zIndex:290}}/>
       )}
-      <div style={{position:"fixed",top:0,left:0,bottom:0,width:270,background:"#0d1f14",zIndex:291,
+      <div style={{position:"fixed",top:0,left:0,bottom:0,width:270,background:temaEscuro?"#15130F":"#0d1f14",zIndex:291,
           transform:sidebarOpen?"translateX(0)":"translateX(-105%)",transition:"transform 0.25s ease",
           overflowY:"auto",boxShadow:"4px 0 24px rgba(0,0,0,0.35)"}}>
         <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"16px 16px 12px",borderBottom:"1px solid rgba(255,255,255,0.1)"}}>
-          <span style={{fontSize:16,fontWeight:800,color:"#fff",letterSpacing:1}}>🌿 GC Agro</span>
+          <span style={{fontSize:17,fontWeight:800,color:"#fff",letterSpacing:-0.2}}>{temaEscuro ? <>GC <span style={{color:"#D9774A"}}>Agro</span></> : "🌿 GC Agro"}</span>
           <button onClick={()=>setSidebarOpen(false)} aria-label="Fechar menu"
             style={{background:"rgba(255,255,255,0.1)",border:"none",borderRadius:6,color:"#fff",width:30,height:30,fontSize:15,cursor:"pointer"}}>✕</button>
         </div>
@@ -7281,16 +7343,20 @@ function App() {
             const active = appView===t.id;
             return (
               <div key={t.id}>
-                {showHeader && <div style={{padding:"14px 10px 4px",fontSize:10,letterSpacing:2,textTransform:"uppercase",color:"#5a8a6a"}}>{t.group}</div>}
+                {showHeader && <div style={{padding:"14px 10px 4px",fontSize:10,letterSpacing:2,textTransform:"uppercase",color:temaEscuro?"#A39C8F":"#5a8a6a"}}>{t.group}</div>}
                 <button onClick={()=>{setAppView(t.id);setSidebarOpen(false);}}
                   style={{display:"flex",alignItems:"center",gap:10,width:"100%",textAlign:"left",padding:"10px 12px",marginBottom:2,
-                    background:active?"rgba(255,255,255,0.14)":"transparent",border:"none",borderRadius:8,
+                    background:active?"rgba(255,255,255,0.10)":"transparent",border:"none",borderRadius:8,boxShadow:active&&temaEscuro?"inset 3px 0 0 #D9774A":"none",
                     color:"#fff",fontSize:13,fontWeight:active?700:400,cursor:"pointer"}}>
                   <Icon name={t.icon} size={15}/><span>{t.label}</span>
                 </button>
               </div>
             );
           })}
+          <button data-trocar-tema onClick={trocarTema}
+            style={{display:"flex",alignItems:"center",gap:10,width:"100%",textAlign:"left",padding:"10px 12px",marginTop:16,background:"rgba(255,255,255,0.06)",border:"1px solid rgba(255,255,255,0.12)",borderRadius:8,color:"#fff",fontSize:13,cursor:"pointer",fontFamily:"inherit"}}>
+            <span>{temaEscuro ? "☀️" : "🌙"}</span><span>{temaEscuro ? "Usar tela clara" : "Usar tela escura"}</span>
+          </button>
         </div>
       </div>
 
@@ -7330,8 +7396,8 @@ function App() {
         const NAV_GROUPS = ["Resumos","Programação","Planejamento","Operação","Financeiro","Registros"]
           .map(group=>({ group, items: NAV_CARDS.filter(nc=>nc.group===group) }));
 
-        const CARD = {background:"#fff",border:"1px solid #e0e4d6",borderRadius:10,boxShadow:"0 1px 2px rgba(18,24,15,0.05), 0 10px 26px -16px rgba(18,24,15,0.22)"};
-        const EYEBROW = {fontSize:11,fontWeight:700,letterSpacing:1.2,textTransform:"uppercase",color:"#8b9a80"};
+        const CARD = {background:"var(--t-bg-ffffff, #fff)",border:"1px solid var(--t-bd-e0e4d6, #e0e4d6)",borderRadius:10,boxShadow:"0 1px 2px rgba(18,24,15,0.05), 0 10px 26px -16px rgba(18,24,15,0.22)"};
+        const EYEBROW = {fontSize:11,fontWeight:700,letterSpacing:1.2,textTransform:"uppercase",color:"var(--t-fg-8b9a80, #8b9a80)"};
         const safraLabel = safraAtiva.replace(/\b(Safra|Verão|Inverno)\b/gi,"").replace(/\s+/g," ").trim();
 
         return (
@@ -7339,44 +7405,44 @@ function App() {
             <div style={{display:"flex",justifyContent:"flex-end",padding:"10px 16px 0"}}>
               <button data-relatorio-socios="1" onClick={gerarRelatorioSocios}
                 title="Baixa um PDF com áreas, custos, compras e pagamentos, lavoura e resultado da safra atual — pra apresentar aos sócios"
-                style={{padding:"8px 16px",background:"#1a5c2e",border:"none",borderRadius:8,color:"#fff",fontSize:13,fontWeight:700,cursor:"pointer",boxShadow:"0 2px 6px rgba(0,0,0,0.15)"}}>📊 Relatório para os sócios (PDF)</button>
+                style={{padding:"8px 16px",background:"var(--t-bg-1a5c2e, #1a5c2e)",border:"none",borderRadius:8,color:"#fff",fontSize:13,fontWeight:700,cursor:"pointer",boxShadow:"0 2px 6px rgba(0,0,0,0.15)"}}>📊 Relatório para os sócios (PDF)</button>
             </div>
             {/* faixa escura de indicadores, largura total */}
             <div style={{background:"linear-gradient(165deg,#0d1712 0%,#101c15 100%)",position:"relative"}}>
               <div style={{height:2,background:"linear-gradient(90deg,#3fae6c,#9c6b1f 65%,#9c6b1f 100%)"}}/>
               <div style={{padding:"24px 16px 22px",display:"flex",alignItems:"stretch",flexWrap:"wrap"}}>
                 <div style={{width:"100%",marginBottom:18}}>
-                  <div style={{fontSize:11,fontWeight:600,letterSpacing:1.5,textTransform:"uppercase",color:"#8ba190"}}>Resumo da safra</div>
-                  <div style={{fontFamily:"Sora,ui-sans-serif,sans-serif",fontSize:20,fontWeight:700,color:"#f3faf5",letterSpacing:-0.2}}>
-                    Olá — <span style={{color:"#3fae6c"}}>{safraLabel}</span> está em andamento
+                  <div style={{fontSize:11,fontWeight:600,letterSpacing:1.5,textTransform:"uppercase",color:"var(--t-fg-8ba190, #8ba190)"}}>Resumo da safra</div>
+                  <div style={{fontFamily:"Manrope,ui-sans-serif,sans-serif",fontSize:20,fontWeight:700,color:"#f3faf5",letterSpacing:-0.2}}>
+                    Olá — <span style={{color:"var(--t-fg-3fae6c, #3fae6c)"}}>{safraLabel}</span> está em andamento
                   </div>
                 </div>
 
                 <div style={{flex:"1 1 160px",minWidth:0,padding:"0 26px 0 0"}}>
-                  <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:11,color:"#c3d0c5"}}>
+                  <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:11,color:"var(--t-fg-c3d0c5, #c3d0c5)"}}>
                     <span style={{width:22,height:22,borderRadius:6,display:"flex",alignItems:"center",justifyContent:"center",background:"rgba(255,255,255,0.07)",flexShrink:0}}><Icon name="crop" size={12}/></span>
-                    <span style={{fontSize:11.5,color:"#93a596"}}>Área total (ativas)</span>
+                    <span style={{fontSize:11.5,color:"var(--t-fg-93a596, #93a596)"}}>Área total (ativas)</span>
                   </div>
                   <div className="dash-num" style={{fontSize:"clamp(20px,6vw,32px)",fontWeight:700,letterSpacing:-0.8,color:"#f3faf5",overflowWrap:"anywhere"}}>
-                    {fmtN(areaTotal,1)}<span style={{fontSize:14,fontWeight:500,color:"#71877a",marginLeft:3,fontFamily:"inherit"}}>ha</span>
+                    {fmtN(areaTotal,1)}<span style={{fontSize:14,fontWeight:500,color:"var(--t-fg-71877a, #71877a)",marginLeft:3,fontFamily:"inherit"}}>ha</span>
                   </div>
                 </div>
                 <div style={{flex:"1.4 1 200px",minWidth:0,padding:"0 26px",borderLeft:"1px solid #28382f"}}>
                   <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:11}}>
-                    <span style={{width:22,height:22,borderRadius:6,display:"flex",alignItems:"center",justifyContent:"center",background:"rgba(255,255,255,0.07)",color:"#c3d0c5",flexShrink:0}}><Icon name="coin" size={12}/></span>
-                    <span style={{fontSize:11.5,color:"#93a596"}}>Custo insumos (Verão + Inverno)</span>
+                    <span style={{width:22,height:22,borderRadius:6,display:"flex",alignItems:"center",justifyContent:"center",background:"rgba(255,255,255,0.07)",color:"var(--t-fg-c3d0c5, #c3d0c5)",flexShrink:0}}><Icon name="coin" size={12}/></span>
+                    <span style={{fontSize:11.5,color:"var(--t-fg-93a596, #93a596)"}}>Custo insumos (Verão + Inverno)</span>
                   </div>
                   <div className="dash-num" style={{fontSize:"clamp(16px,4.2vw,28px)",fontWeight:700,letterSpacing:-0.8,color:"#f3faf5",overflowWrap:"anywhere"}}>{fmt(refInsumosSafraAtiva)}</div>
                 </div>
                 <div style={{flex:"1 1 160px",minWidth:0,padding:"0 26px",borderLeft:"1px solid #28382f"}}>
                   <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:11}}>
-                    <span style={{width:22,height:22,borderRadius:6,display:"flex",alignItems:"center",justifyContent:"center",background:"rgba(255,255,255,0.07)",color:"#c3d0c5",flexShrink:0}}><Icon name="wheat" size={12}/></span>
-                    <span style={{fontSize:11.5,color:"#93a596"}}>Colhido até agora</span>
+                    <span style={{width:22,height:22,borderRadius:6,display:"flex",alignItems:"center",justifyContent:"center",background:"rgba(255,255,255,0.07)",color:"var(--t-fg-c3d0c5, #c3d0c5)",flexShrink:0}}><Icon name="wheat" size={12}/></span>
+                    <span style={{fontSize:11.5,color:"var(--t-fg-93a596, #93a596)"}}>Colhido até agora</span>
                   </div>
-                  <div className="dash-num" style={{fontSize:"clamp(20px,6vw,32px)",fontWeight:700,letterSpacing:-0.8,color:"#3fae6c",overflowWrap:"anywhere"}}>
-                    {fmtN(colheitaTotais.totalSacas,1)}<span style={{fontSize:14,fontWeight:500,color:"#71877a",marginLeft:3,fontFamily:"inherit"}}>sc</span>
+                  <div className="dash-num" style={{fontSize:"clamp(20px,6vw,32px)",fontWeight:700,letterSpacing:-0.8,color:"var(--t-fg-3fae6c, #3fae6c)",overflowWrap:"anywhere"}}>
+                    {fmtN(colheitaTotais.totalSacas,1)}<span style={{fontSize:14,fontWeight:500,color:"var(--t-fg-71877a, #71877a)",marginLeft:3,fontFamily:"inherit"}}>sc</span>
                   </div>
-                  <div className="dash-num" style={{fontSize:12,color:"#71877a",marginTop:6}}>{fmtN(colheitaTotais.media,1)} sc/ha média</div>
+                  <div className="dash-num" style={{fontSize:12,color:"var(--t-fg-71877a, #71877a)",marginTop:6}}>{fmtN(colheitaTotais.media,1)} sc/ha média</div>
                 </div>
 
                 {areaTotal>0 && (
@@ -7391,14 +7457,14 @@ function App() {
                       </svg>
                       <div style={{position:"absolute",inset:0,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center"}}>
                         <b className="dash-num" style={{fontSize:14,fontWeight:600,color:"#f3faf5",lineHeight:1}}>{Math.round(pctVerao)}/{Math.round(pctInverno)}</b>
-                        <span style={{fontSize:8.5,color:"#7f9184",letterSpacing:0.3,marginTop:2}}>V · I</span>
+                        <span style={{fontSize:8.5,color:"var(--t-fg-7f9184, #7f9184)",letterSpacing:0.3,marginTop:2}}>V · I</span>
                       </div>
                     </div>
                     <div style={{display:"flex",flexDirection:"column",gap:6}}>
-                      <div style={{display:"flex",alignItems:"center",gap:7,fontSize:11.5,color:"#c3d0c5"}}>
+                      <div style={{display:"flex",alignItems:"center",gap:7,fontSize:11.5,color:"var(--t-fg-c3d0c5, #c3d0c5)"}}>
                         <span style={{width:7,height:7,borderRadius:2,background:"#3fae6c",display:"inline-block"}}/>Verão <b className="dash-num" style={{color:"#f3faf5",fontWeight:600}}>{fmtN(totalVerao,1)} ha</b>
                       </div>
-                      <div style={{display:"flex",alignItems:"center",gap:7,fontSize:11.5,color:"#c3d0c5"}}>
+                      <div style={{display:"flex",alignItems:"center",gap:7,fontSize:11.5,color:"var(--t-fg-c3d0c5, #c3d0c5)"}}>
                         <span style={{width:7,height:7,borderRadius:2,background:"#9c6b1f",display:"inline-block"}}/>Inverno <b className="dash-num" style={{color:"#f3faf5",fontWeight:600}}>{fmtN(totalInverno,1)} ha</b>
                       </div>
                     </div>
@@ -7414,14 +7480,14 @@ function App() {
                   {titulo:"Inverno", culturas:culturasInverno, total:totalInverno, cores:CULTURE_COLORS_INVERNO, swatch:"#9c6b1f"}].map(s=>(
                   <div key={s.titulo} style={{...CARD,padding:"18px 20px 6px"}}>
                     <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:14}}>
-                      <div style={{display:"flex",alignItems:"center",gap:8,fontSize:14,fontWeight:600,color:"#12180f"}}>
+                      <div style={{display:"flex",alignItems:"center",gap:8,fontSize:14,fontWeight:600,color:"var(--t-fg-12180f, #12180f)"}}>
                         <span style={{width:9,height:9,borderRadius:3,background:s.swatch,display:"inline-block"}}/>{s.titulo}
                       </div>
-                      <div style={{fontSize:12,color:"#57654a"}}>total <b className="dash-num" style={{color:"#12180f",fontWeight:600}}>{fmtN(s.total,1)} ha</b></div>
+                      <div style={{fontSize:12,color:"var(--t-fg-57654a, #57654a)"}}>total <b className="dash-num" style={{color:"var(--t-fg-12180f, #12180f)",fontWeight:600}}>{fmtN(s.total,1)} ha</b></div>
                     </div>
-                    {s.culturas.length===0 && <div style={{fontSize:12,color:"#bbb",paddingBottom:14}}>Nenhuma cultura ativa.</div>}
+                    {s.culturas.length===0 && <div style={{fontSize:12,color:"var(--t-fg-bbbbbb, #bbb)",paddingBottom:14}}>Nenhuma cultura ativa.</div>}
                     {s.culturas.length>0 && (
-                      <div style={{height:10,borderRadius:5,overflow:"hidden",display:"flex",background:"#eef0e6",marginBottom:4}}>
+                      <div style={{height:10,borderRadius:5,overflow:"hidden",display:"flex",background:"var(--t-bg-eef0e6, #eef0e6)",marginBottom:4}}>
                         {s.culturas.map(c=>{
                           const cc = s.cores[c.name]||{bg:"#546e7a"};
                           const pct = s.total>0 ? (c.area/s.total)*100 : 0;
@@ -7433,14 +7499,14 @@ function App() {
                       const cc = s.cores[c.name]||{bg:"#546e7a"};
                       const pct = s.total>0 ? (c.area/s.total)*100 : 0;
                       return (
-                        <div key={c.name} style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"7px 0",borderTop:i===0?"none":"1px solid #e0e4d6",fontSize:12.5}}>
+                        <div key={c.name} style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"7px 0",borderTop:i===0?"none":"1px solid var(--t-bd-e0e4d6, #e0e4d6)",fontSize:12.5}}>
                           <div style={{display:"flex",alignItems:"center",gap:8}}>
                             <span style={{width:8,height:8,borderRadius:2,background:cc.bg,display:"inline-block",flexShrink:0}}/>
-                            <span style={{fontWeight:600,color:"#12180f"}}>{c.name}</span>
+                            <span style={{fontWeight:600,color:"var(--t-fg-12180f, #12180f)"}}>{c.name}</span>
                           </div>
                           <div style={{display:"flex",alignItems:"center",gap:10}}>
-                            <span className="dash-num" style={{color:"#57654a"}}>{fmtN(c.area,1)} ha</span>
-                            <span className="dash-num" style={{fontSize:11,color:"#8b9a80",minWidth:34,textAlign:"right"}}>{Math.round(pct)}%</span>
+                            <span className="dash-num" style={{color:"var(--t-fg-57654a, #57654a)"}}>{fmtN(c.area,1)} ha</span>
+                            <span className="dash-num" style={{fontSize:11,color:"var(--t-fg-8b9a80, #8b9a80)",minWidth:34,textAlign:"right"}}>{Math.round(pct)}%</span>
                           </div>
                         </div>
                       );
@@ -7453,15 +7519,15 @@ function App() {
               {NAV_GROUPS.map(g=>(
                 <div key={g.group} style={{marginBottom:22}}>
                   <div style={{display:"flex",alignItems:"baseline",gap:8,marginTop:14,marginBottom:9}}>
-                    <span style={{fontSize:11,fontWeight:600,letterSpacing:0.7,textTransform:"uppercase",color:"#8b9a80"}}>{g.group}</span>
-                    <span style={{flex:1,height:1,background:"#e0e4d6"}}/>
+                    <span style={{fontSize:11,fontWeight:600,letterSpacing:0.7,textTransform:"uppercase",color:"var(--t-fg-8b9a80, #8b9a80)"}}>{g.group}</span>
+                    <span style={{flex:1,height:1,background:"var(--t-bg-e0e4d6, #e0e4d6)"}}/>
                   </div>
                   <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(180px,1fr))",gap:10}}>
                     {g.items.map(nc=>(
                       <button key={nc.id} onClick={()=>setAppView(nc.id)} className="dash-tile"
                         style={{...CARD,padding:"12px 13px",textAlign:"left",cursor:"pointer",display:"flex",alignItems:"center",gap:11,fontFamily:"inherit",color:"inherit"}}>
                         <span style={{width:32,height:32,borderRadius:8,display:"flex",alignItems:"center",justifyContent:"center",background:hexA(nc.color,0.12),color:nc.color,flexShrink:0}}><Icon name={nc.icon}/></span>
-                        <span style={{fontSize:12.5,fontWeight:600,lineHeight:1.25,color:"#12180f",flex:1}}>{nc.label}</span>
+                        <span style={{fontSize:12.5,fontWeight:600,lineHeight:1.25,color:"var(--t-fg-12180f, #12180f)",flex:1}}>{nc.label}</span>
                       </button>
                     ))}
                   </div>
@@ -7478,14 +7544,14 @@ function App() {
       {(appView==="prog_verao"||appView==="prog_inv") && (
         <div style={{padding:"16px 12px"}}>
           {preencherIAMsg && (
-            <div style={{background:preencherIAMsg.erro?"#fff3e0":"#e0f2f1",border:"1px solid "+(preencherIAMsg.erro?"#ffb74d":"#80cbc4"),borderRadius:8,padding:"10px 14px",marginBottom:12,fontSize:12,color:"#00695c"}}>
-              {preencherIAMsg.erro ? <span style={{color:"#e65100"}}>⚠ {preencherIAMsg.erro}</span>
+            <div style={{background:preencherIAMsg.erro?"var(--t-bg-fff3e0, #fff3e0)":"var(--t-bg-e0f2f1, #e0f2f1)",border:"1px solid "+(preencherIAMsg.erro?"#ffb74d":"#80cbc4"),borderRadius:8,padding:"10px 14px",marginBottom:12,fontSize:12,color:"var(--t-fg-00695c, #00695c)"}}>
+              {preencherIAMsg.erro ? <span style={{color:"var(--t-fg-e65100, #e65100)"}}>⚠ {preencherIAMsg.erro}</span>
                : preencherIAMsg.importados != null ? <span>✓ {preencherIAMsg.importados} produto(s) importado(s) da planilha.</span>
                : preencherIAMsg.limpos != null ? <span>↩ {preencherIAMsg.limpos} ingrediente(s) ativo(s) automático(s) apagado(s).</span>
                : (<>
                 ✓ {preencherIAMsg.preenchidos} ingrediente(s) ativo(s) preenchido(s).
                 {preencherIAMsg.naoAchados.length>0 && (
-                  <div style={{color:"#888",marginTop:4}}>
+                  <div style={{color:"var(--t-fg-888888, #888)",marginTop:4}}>
                     Sem correspondência ({preencherIAMsg.naoAchados.length}): {preencherIAMsg.naoAchados.slice(0,12).join(", ")}
                     {preencherIAMsg.naoAchados.length>12 ? "…" : ""}
                   </div>
@@ -7494,56 +7560,56 @@ function App() {
             </div>
           )}
           {/* Culture header */}
-          <div style={{background:"#fff",borderRadius:10,padding:"14px 18px",marginBottom:14,display:"flex",alignItems:"center",gap:16,boxShadow:"0 1px 4px rgba(0,0,0,0.08)",flexWrap:"wrap"}}>
+          <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,padding:"14px 18px",marginBottom:14,display:"flex",alignItems:"center",gap:16,boxShadow:"0 1px 4px rgba(0,0,0,0.08)",flexWrap:"wrap"}}>
             <div style={{display:"flex",alignItems:"center",gap:10}}>
               <div style={{width:10,height:32,background:colors.bg,borderRadius:3}}/>
               <div>
-                <div style={{fontSize:11,color:"#888",textTransform:"uppercase",letterSpacing:1}}>Cultura</div>
-                <div style={{fontSize:20,fontWeight:800,color:colors.bg}}>{activeCulture}</div>
+                <div style={{fontSize:11,color:"var(--t-fg-888888, #888)",textTransform:"uppercase",letterSpacing:1}}>Cultura</div>
+                <div style={{fontSize:20,fontWeight:800,color:colors.bgTxt}}>{activeCulture}</div>
               </div>
             </div>
-            <div style={{borderLeft:"1px solid #eee",paddingLeft:16}}>
-              <div style={{fontSize:11,color:"#888"}}>Área total</div>
+            <div style={{borderLeft:"1px solid var(--t-bd-eeeeee, #eee)",paddingLeft:16}}>
+              <div style={{fontSize:11,color:"var(--t-fg-888888, #888)"}}>Área total</div>
               {editingArea
                 ? <input autoFocus type="number" defaultValue={culture.area} step="0.5"
-                    style={{fontSize:17,fontWeight:700,color:colors.bg,border:"2px solid "+colors.badge,borderRadius:4,width:90,padding:"2px 6px"}}
+                    style={{fontSize:17,fontWeight:700,color:colors.bgTxt,border:"2px solid "+colors.badge,borderRadius:4,width:90,padding:"2px 6px"}}
                     onBlur={e=>{updateArea(e.target.value);setEditingArea(false);}}
                     onKeyDown={e=>{if(e.key==="Enter")e.target.blur();}}/>
-                : <div style={{fontSize:18,fontWeight:700,color:colors.bg,cursor:"pointer"}} onClick={()=>setEditingArea(true)}>{fmtN(culture.area)} ha ✏</div>
+                : <div style={{fontSize:18,fontWeight:700,color:colors.bgTxt,cursor:"pointer"}} onClick={()=>setEditingArea(true)}>{fmtN(culture.area)} ha ✏</div>
               }
             </div>
-            <div style={{borderLeft:"1px solid #eee",paddingLeft:16}}>
-              <div style={{fontSize:11,color:"#888"}}>Kg semente/ha</div>
+            <div style={{borderLeft:"1px solid var(--t-bd-eeeeee, #eee)",paddingLeft:16}}>
+              <div style={{fontSize:11,color:"var(--t-fg-888888, #888)"}}>Kg semente/ha</div>
               {editingKgSemente
                 ? <input autoFocus type="number" defaultValue={culture.kgSemente||0} step="0.5"
-                    style={{fontSize:17,fontWeight:700,color:colors.bg,border:"2px solid "+colors.badge,borderRadius:4,width:70,padding:"2px 6px"}}
+                    style={{fontSize:17,fontWeight:700,color:colors.bgTxt,border:"2px solid "+colors.badge,borderRadius:4,width:70,padding:"2px 6px"}}
                     onBlur={e=>{updateKgSemente(e.target.value);setEditingKgSemente(false);}}
                     onKeyDown={e=>{if(e.key==="Enter")e.target.blur();}}/>
-                : <div style={{fontSize:18,fontWeight:700,color:colors.bg,cursor:"pointer"}} onClick={()=>setEditingKgSemente(true)} title="Usado no cálculo de quantidade do Tratamento de Sementes (TS)">{fmtN(culture.kgSemente||0)} ✏</div>
+                : <div style={{fontSize:18,fontWeight:700,color:colors.bgTxt,cursor:"pointer"}} onClick={()=>setEditingKgSemente(true)} title="Usado no cálculo de quantidade do Tratamento de Sementes (TS)">{fmtN(culture.kgSemente||0)} ✏</div>
               }
             </div>
-            <div data-cab-insumos="1" style={{borderLeft:"1px solid #eee",paddingLeft:16}}><div style={{fontSize:11,color:"#888"}} title="Sementes, TS, kit sulco, herbicidas, foliares, fungicidas, inseticidas e óleos/adjuvantes — sem a adubação">Insumos/ha</div><div style={{fontSize:16,fontWeight:700,color:colors.bg}}>{fmt(culture.area>0?insumoSemAdubTotal/culture.area:0)}</div></div>
-            <div data-cab-adubacao="1" style={{borderLeft:"1px solid #eee",paddingLeft:16}}><div style={{fontSize:11,color:"#888"}}>Adubação/ha</div><div style={{fontSize:16,fontWeight:700,color:colors.bg}}>{fmt(culture.area>0?adubacaoTotal/culture.area:0)}</div></div>
-            <div style={{borderLeft:"1px solid #eee",paddingLeft:16}}><div style={{fontSize:11,color:"#888"}}>Custo total/ha</div><div style={{fontSize:16,fontWeight:700,color:colors.bg}}>{fmt(totalHa)}</div></div>
+            <div data-cab-insumos="1" style={{borderLeft:"1px solid var(--t-bd-eeeeee, #eee)",paddingLeft:16}}><div style={{fontSize:11,color:"var(--t-fg-888888, #888)"}} title="Sementes, TS, kit sulco, herbicidas, foliares, fungicidas, inseticidas e óleos/adjuvantes — sem a adubação">Insumos/ha</div><div style={{fontSize:16,fontWeight:700,color:colors.bgTxt}}>{fmt(culture.area>0?insumoSemAdubTotal/culture.area:0)}</div></div>
+            <div data-cab-adubacao="1" style={{borderLeft:"1px solid var(--t-bd-eeeeee, #eee)",paddingLeft:16}}><div style={{fontSize:11,color:"var(--t-fg-888888, #888)"}}>Adubação/ha</div><div style={{fontSize:16,fontWeight:700,color:colors.bgTxt}}>{fmt(culture.area>0?adubacaoTotal/culture.area:0)}</div></div>
+            <div style={{borderLeft:"1px solid var(--t-bd-eeeeee, #eee)",paddingLeft:16}}><div style={{fontSize:11,color:"var(--t-fg-888888, #888)"}}>Custo total/ha</div><div style={{fontSize:16,fontWeight:700,color:colors.bgTxt}}>{fmt(totalHa)}</div></div>
             <div style={{marginLeft:"auto",display:"flex",gap:8}}>
               <button onClick={preencherIngredientesAtivos} title="Preenche o Ingrediente Ativo dos produtos que estão sem, consultando o catálogo do Agrofit e o estoque. Só preenche quando tem certeza do nome; não mexe no que já está preenchido."
-                style={{padding:"6px 12px",background:"#e0f2f1",border:"none",borderRadius:6,color:"#00695c",fontSize:11,cursor:"pointer"}}>🧪 Preencher I.A.</button>
+                style={{padding:"6px 12px",background:"var(--t-bg-e0f2f1, #e0f2f1)",border:"none",borderRadius:6,color:"var(--t-fg-00695c, #00695c)",fontSize:11,cursor:"pointer"}}>🧪 Preencher I.A.</button>
               {iaAutomaticos>0 && (
                 <button onClick={()=>limparIAAutomaticos(false)} title="Apaga só os ingredientes ativos que o botão preencheu. O que você digitou ou corrigiu à mão fica."
-                  style={{padding:"6px 12px",background:"#fff3e0",border:"none",borderRadius:6,color:"#e65100",fontSize:11,cursor:"pointer"}}>↩ Limpar I.A. automáticos ({iaAutomaticos})</button>
+                  style={{padding:"6px 12px",background:"var(--t-bg-fff3e0, #fff3e0)",border:"none",borderRadius:6,color:"var(--t-fg-e65100, #e65100)",fontSize:11,cursor:"pointer"}}>↩ Limpar I.A. automáticos ({iaAutomaticos})</button>
               )}
               {iaPreenchidos>0 && (
                 <button onClick={()=>limparIAAutomaticos(true)} title="Apaga o ingrediente ativo de TODOS os produtos desta safra — inclusive os preenchidos pela versão antiga do botão, que não ficaram marcados."
-                  style={{padding:"6px 12px",background:"none",border:"1px solid #ef9a9a",borderRadius:6,color:"#c62828",fontSize:11,cursor:"pointer"}}>🧹 Limpar todos os I.A. ({iaPreenchidos})</button>
+                  style={{padding:"6px 12px",background:"none",border:"1px solid var(--t-bd-ef9a9a, #ef9a9a)",borderRadius:6,color:"var(--t-fg-c62828, #c62828)",fontSize:11,cursor:"pointer"}}>🧹 Limpar todos os I.A. ({iaPreenchidos})</button>
               )}
-              <button data-importar onClick={()=>setShowImportModal(true)} title="Importa produtos de outra cultura do app ou de uma planilha" style={{padding:"6px 12px",background:"#e3f2fd",border:"none",borderRadius:6,color:"#1565C0",fontSize:11,cursor:"pointer"}}>📥 Importar</button>
+              <button data-importar onClick={()=>setShowImportModal(true)} title="Importa produtos de outra cultura do app ou de uma planilha" style={{padding:"6px 12px",background:"var(--t-bg-e3f2fd, #e3f2fd)",border:"none",borderRadius:6,color:"var(--t-fg-1565c0, #1565C0)",fontSize:11,cursor:"pointer"}}>📥 Importar</button>
               <button onClick={exportarProgramacaoPlanilha}
                 title="Baixa a programação desta safra (todas as culturas) em planilha, no mesmo formato que a importação entende"
-                style={{padding:"6px 12px",background:"#e8eaf6",border:"none",borderRadius:6,color:"#3949ab",fontSize:11,cursor:"pointer"}}>📤 Exportar planilha</button>
-              <button onClick={()=>toggleCultura(activeCulture)} style={{padding:"6px 12px",background:culture.ativo?"#ffebee":"#e8f5e9",border:"none",borderRadius:6,color:culture.ativo?"#c62828":"#2e7d32",fontSize:11,cursor:"pointer"}}>
+                style={{padding:"6px 12px",background:"var(--t-bg-e8eaf6, #e8eaf6)",border:"none",borderRadius:6,color:"var(--t-fg-3949ab, #3949ab)",fontSize:11,cursor:"pointer"}}>📤 Exportar planilha</button>
+              <button onClick={()=>toggleCultura(activeCulture)} style={{padding:"6px 12px",background:culture.ativo?"var(--t-bg-ffebee, #ffebee)":"var(--t-bg-e8f5e9, #e8f5e9)",border:"none",borderRadius:6,color:culture.ativo?"var(--t-fg-c62828, #c62828)":"var(--t-fg-2e7d32, #2e7d32)",fontSize:11,cursor:"pointer"}}>
                 {culture.ativo?"⏸ Desativar":"▶ Ativar"}
               </button>
-              <button onClick={()=>deleteCultura(activeCulture)} style={{padding:"6px 12px",background:"#ffebee",border:"none",borderRadius:6,color:"#c62828",fontSize:11,cursor:"pointer"}}>🗑 Remover</button>
+              <button onClick={()=>deleteCultura(activeCulture)} style={{padding:"6px 12px",background:"var(--t-bg-ffebee, #ffebee)",border:"none",borderRadius:6,color:"var(--t-fg-c62828, #c62828)",fontSize:11,cursor:"pointer"}}>🗑 Remover</button>
             </div>
           </div>
 
@@ -7551,13 +7617,13 @@ function App() {
               inteira com rolagem lateral. A escolha fica guardada no aparelho. */}
           {isMobile && (
             <div style={{display:"flex",alignItems:"center",justifyContent:"flex-end",gap:6,margin:"2px 0 10px"}}>
-              <div style={{display:"flex",alignItems:"center",gap:6,background:"#fff",borderRadius:18,padding:"4px 6px 4px 12px",boxShadow:"0 1px 4px rgba(0,0,0,0.15)"}}>
-                <span style={{fontSize:11,color:"#777"}}>Ver como</span>
+              <div style={{display:"flex",alignItems:"center",gap:6,background:"var(--t-bg-ffffff, #fff)",borderRadius:18,padding:"4px 6px 4px 12px",boxShadow:"0 1px 4px rgba(0,0,0,0.15)"}}>
+                <span style={{fontSize:11,color:"var(--t-fg-777777, #777)"}}>Ver como</span>
                 {[{id:"cartoes",txt:"🗂 Cartões"},{id:"tabela",txt:"📊 Tabela"}].map(op=>(
                   <button key={op.id} onClick={()=>setProgMobileView(op.id)}
                     style={{padding:"5px 12px",borderRadius:14,fontSize:11,fontWeight:progMobileView===op.id?700:400,cursor:"pointer",
-                      background:progMobileView===op.id?colors.bg:"#f1f1f1",
-                      color:progMobileView===op.id?"#fff":"#666",border:"none"}}>{op.txt}</button>
+                      background:progMobileView===op.id?colors.bg:"var(--t-bg-f1f1f1, #f1f1f1)",
+                      color:progMobileView===op.id?"#fff":"var(--t-fg-666666, #666)",border:"none"}}>{op.txt}</button>
                 ))}
               </div>
             </div>
@@ -7598,7 +7664,7 @@ function App() {
             const padCel = tabelaEstreita ? "5px 4px" : "6px 8px";
             const stickyCol = (bg) => tabelaMobile ? {position:"sticky",left:0,zIndex:1,background:bg,boxShadow:"1px 0 0 #e8e8e8"} : null;
             return (
-              <div key={catIdx} style={{background:"#fff",borderRadius:10,overflow:"hidden",boxShadow:"0 1px 4px rgba(0,0,0,0.07)",marginBottom:10}}>
+              <div key={catIdx} style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,overflow:"hidden",boxShadow:"0 1px 4px rgba(0,0,0,0.07)",marginBottom:10}}>
                 <div onClick={()=>toggleCat(catIdx)} style={{background:colors.bg,color:"#fff",padding:isMobile?"9px 12px":"10px 16px",display:"flex",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",rowGap:4,columnGap:8,cursor:"pointer"}}>
                   <div style={{display:"flex",alignItems:"center",gap:8,minWidth:0}}>
                     <span>{icon}</span><span style={{fontWeight:700,fontSize:13}}>{cat.name}</span>
@@ -7633,27 +7699,27 @@ function App() {
                         (p.fase||"").trim() || null,
                       ].filter(Boolean).join(" · ");
                       return (
-                        <div key={prodIdx} style={{border:"1px solid #e6e6e6",borderRadius:9,overflow:"hidden"}}>
+                        <div key={prodIdx} style={{border:"1px solid var(--t-bd-e6e6e6, #e6e6e6)",borderRadius:9,overflow:"hidden"}}>
                           {/* Linha de resumo — toque abre/fecha os campos */}
                           <div onClick={()=>toggleProd(chaveProd)}
-                            style={{display:"flex",alignItems:"flex-start",gap:8,padding:"9px 10px",background:aberto?colors.light:"#fff",cursor:"pointer"}}>
+                            style={{display:"flex",alignItems:"flex-start",gap:8,padding:"9px 10px",background:aberto?colors.light:"var(--t-bg-ffffff, #fff)",cursor:"pointer"}}>
                             <span style={{color:colors.accent,fontSize:11,marginTop:3}}>{aberto?"▾":"▸"}</span>
                             <div style={{flex:1,minWidth:0}}>
                               <div style={{display:"flex",justifyContent:"space-between",gap:8}}>
                                 <span style={{fontWeight:700,fontSize:14,color:colors.accent,minWidth:0,overflowWrap:"break-word"}}>{p.produto||"—"}</span>
-                                <span style={{fontWeight:700,fontSize:13,color:comprado?"#2e7d32":colors.bg,whiteSpace:"nowrap"}}>{fmt(total)}</span>
+                                <span style={{fontWeight:700,fontSize:13,color:comprado?"var(--t-fg-2e7d32, #2e7d32)":colors.bgTxt,whiteSpace:"nowrap"}}>{fmt(total)}</span>
                               </div>
                               <div style={{display:"flex",justifyContent:"space-between",gap:8,marginTop:2}}>
-                                <span style={{fontSize:11,color:"#888",minWidth:0,overflowWrap:"break-word"}}>{resumo||"—"}</span>
-                                <span style={{fontSize:11,color:"#888",whiteSpace:"nowrap"}}>{areaRef>0?fmt(total/areaRef):"-"}/ha</span>
+                                <span style={{fontSize:11,color:"var(--t-fg-888888, #888)",minWidth:0,overflowWrap:"break-word"}}>{resumo||"—"}</span>
+                                <span style={{fontSize:11,color:"var(--t-fg-888888, #888)",whiteSpace:"nowrap"}}>{areaRef>0?fmt(total/areaRef):"-"}/ha</span>
                               </div>
                               {!aberto && (p.obs||"").trim() && (
-                                <div style={{fontSize:11,color:"#aaa",marginTop:2,display:"-webkit-box",WebkitLineClamp:2,WebkitBoxOrient:"vertical",overflow:"hidden"}}>{p.obs}</div>
+                                <div style={{fontSize:11,color:"var(--t-fg-aaaaaa, #aaa)",marginTop:2,display:"-webkit-box",WebkitLineClamp:2,WebkitBoxOrient:"vertical",overflow:"hidden"}}>{p.obs}</div>
                               )}
                             </div>
                           </div>
                           {aberto && (<>
-                          <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:10,padding:"10px",borderTop:"1px solid #eee"}}>
+                          <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:10,padding:"10px",borderTop:"1px solid var(--t-bd-eeeeee, #eee)"}}>
                             <CampoCard label="Produto" wide><EditCell catIdx={catIdx} prodIdx={prodIdx} field="produto" type="text" value={p.produto}/></CampoCard>
                             {showIA && <CampoCard label="Ingrediente ativo" wide><EditCell catIdx={catIdx} prodIdx={prodIdx} field="ingrediente_ativo" type="text" value={p.ingrediente_ativo}/></CampoCard>}
                             {!isSementes && <CampoCard label="Dose"><EditCell catIdx={catIdx} prodIdx={prodIdx} field="dose" value={fmtN(p.dose,3)}/></CampoCard>}
@@ -7662,7 +7728,7 @@ function App() {
                             <CampoCard label="Qtd">{isSementes ? <EditCell catIdx={catIdx} prodIdx={prodIdx} field="qtd" value={fmtN(p.qtd||0,1)}/> : fmtQtdExata(qtd)}</CampoCard>
                             <CampoCard label="Unid.">
                               <select value={p.unidade||(isSementes?"bag":"kg")} onChange={e=>updateField(catIdx,prodIdx,"unidade",e.target.value)}
-                                style={{padding:"3px 5px",border:"1px solid #ddd",borderRadius:4,fontSize:13,width:"100%",maxWidth:"100%"}}>
+                                style={{padding:"3px 5px",border:"1px solid var(--t-bd-dddddd, #ddd)",borderRadius:4,fontSize:13,width:"100%",maxWidth:"100%"}}>
                                 <option value="kg">kg</option>
                                 <option value="Lt">Lt</option>
                                 <option value="Tn">Tn</option>
@@ -7672,36 +7738,36 @@ function App() {
                             </CampoCard>
                             <CampoCard label="Fase" wide><EditCell catIdx={catIdx} prodIdx={prodIdx} field="fase" type="text" value={p.fase}/></CampoCard>
                             <CampoCard label="Observação" wide><ObsCell catIdx={catIdx} prodIdx={prodIdx} value={p.obs} align="left" boxed/></CampoCard>
-                            <CampoCard label="Ref. (R$)"><span style={{textDecoration:comprado?"line-through":"",color:"#888",display:"block"}}><EditCell catIdx={catIdx} prodIdx={prodIdx} field="preco_unit" value={fmt(p.preco_unit)}/></span></CampoCard>
-                            <CampoCard label="Compra (R$)"><span style={{fontWeight:comprado?700:400,color:comprado?"#2e7d32":"#bbb",display:"block"}}><EditCell catIdx={catIdx} prodIdx={prodIdx} field="preco_compra" value={comprado?fmt(p.preco_compra):""}/></span></CampoCard>
+                            <CampoCard label="Ref. (R$)"><span style={{textDecoration:comprado?"line-through":"",color:"var(--t-fg-888888, #888)",display:"block"}}><EditCell catIdx={catIdx} prodIdx={prodIdx} field="preco_unit" value={fmt(p.preco_unit)}/></span></CampoCard>
+                            <CampoCard label="Compra (R$)"><span style={{fontWeight:comprado?700:400,color:comprado?"var(--t-fg-2e7d32, #2e7d32)":"var(--t-fg-bbbbbb, #bbb)",display:"block"}}><EditCell catIdx={catIdx} prodIdx={prodIdx} field="preco_compra" value={comprado?fmt(p.preco_compra):""}/></span></CampoCard>
                             <CampoCard label="Revenda"><EditCell catIdx={catIdx} prodIdx={prodIdx} field="revenda" type="text" value={p.revenda}/></CampoCard>
                             <CampoCard label="Venc."><EditCell catIdx={catIdx} prodIdx={prodIdx} field="vencimento" type="text" value={p.vencimento}/></CampoCard>
                           </div>
-                          <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:10,padding:"8px 12px",background:"#fafafa",borderTop:"1px solid #eee"}}>
+                          <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:10,padding:"8px 12px",background:"var(--t-bg-fafafa, #fafafa)",borderTop:"1px solid var(--t-bd-eeeeee, #eee)"}}>
                             <button onClick={()=>{if(window.confirm(`Remover "${p.produto}"?`))deleteProduct(catIdx,prodIdx);}}
                               style={{background:"none",border:"none",cursor:"pointer",color:"#e57373",fontSize:12,padding:0}}>🗑 Remover produto</button>
                             {MenuMoverProduto({ catIdx, prodIdx, produtos: cat.products })}
                             <button onClick={()=>toggleProd(chaveProd)}
-                              style={{background:"none",border:"none",cursor:"pointer",color:"#888",fontSize:12,padding:0}}>Fechar ▴</button>
+                              style={{background:"none",border:"none",cursor:"pointer",color:"var(--t-fg-888888, #888)",fontSize:12,padding:0}}>Fechar ▴</button>
                           </div>
                           </>)}
                         </div>
                       );
                     })}
                     {addingTo?.catIdx===catIdx?(
-                      <div style={{border:"1px solid "+colors.badge,borderRadius:9,background:"#fffde7",padding:"10px"}}>
+                      <div style={{border:"1px solid "+colors.badge,borderRadius:9,background:"var(--t-bg-fffde7, #fffde7)",padding:"10px"}}>
                         <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:10}}>
                           {addRowFields.filter(Boolean).map(field=>(
                             <CampoCard key={field} label={PROG_CAMPO_LABEL[field]||field} wide={["produto","ingrediente_ativo","obs","fase","revenda"].includes(field)}>
                               <input type={["dose","kgHa","area","preco_unit"].includes(field)?"number":"text"} step="any"
                                 value={newProd[field]||""} onChange={e=>setNewProd(pv=>({...pv,[field]:e.target.value}))}
-                                style={{width:"100%",padding:"6px 8px",fontSize:13,border:"1px solid #ccc",borderRadius:4}}/>
+                                style={{width:"100%",padding:"6px 8px",fontSize:13,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:4}}/>
                             </CampoCard>
                           ))}
                         </div>
                         <div style={{display:"flex",gap:8,marginTop:12}}>
                           <button onClick={()=>addProduct(catIdx)} style={{flex:1,background:colors.bg,color:"#fff",border:"none",borderRadius:6,padding:"9px",cursor:"pointer",fontSize:13,fontWeight:700}}>✓ Adicionar</button>
-                          <button onClick={()=>setAddingTo(null)} style={{background:"#eee",border:"none",borderRadius:6,padding:"9px 16px",cursor:"pointer",fontSize:13}}>Cancelar</button>
+                          <button onClick={()=>setAddingTo(null)} style={{background:"var(--t-bg-eeeeee, #eee)",border:"none",borderRadius:6,padding:"9px 16px",cursor:"pointer",fontSize:13}}>Cancelar</button>
                         </div>
                       </div>
                     ):(
@@ -7725,21 +7791,21 @@ function App() {
                           const preco = precoEfetivo(p);
                           const qtd = isTS ? calcQtdTS(p,culture) : isSementes ? (p.qtd||0) : (p.dose>0?p.dose*p.area:p.area);
                           const total = qtd*preco;
-                          const bg = prodIdx%2===0?"#fff":"#fafafa";
+                          const bg = prodIdx%2===0?"var(--t-bg-ffffff, #fff)":"var(--t-bg-fafafa, #fafafa)";
                           const comprado = p.preco_compra>0;
                           return (
                             <tr key={prodIdx} data-prod={catIdx+"|"+prodIdx} style={{background:bg}}>
                               <td style={{padding:padCel,width:colW("Produto"),textAlign:"center",fontWeight:600,overflowWrap:"break-word",...stickyCol(bg)}}><EditCell catIdx={catIdx} prodIdx={prodIdx} field="produto" type="text" value={p.produto}/></td>
-                              {showIA && <td style={{padding:padCel,width:colW("I.A."),textAlign:"center",color:"#666",fontSize:10}}><EditCell catIdx={catIdx} prodIdx={prodIdx} field="ingrediente_ativo" type="text" value={p.ingrediente_ativo} truncate/></td>}
+                              {showIA && <td style={{padding:padCel,width:colW("I.A."),textAlign:"center",color:"var(--t-fg-666666, #666)",fontSize:10}}><EditCell catIdx={catIdx} prodIdx={prodIdx} field="ingrediente_ativo" type="text" value={p.ingrediente_ativo} truncate/></td>}
                               {!isSementes && <td style={{padding:padCel,width:colW("Dose"),textAlign:"center",whiteSpace:semQuebra}}><EditCell catIdx={catIdx} prodIdx={prodIdx} field="dose" value={fmtN(p.dose,3)}/></td>}
                               {isTS && <td style={{padding:padCel,width:colW("Kg semente/ha"),textAlign:"center",whiteSpace:semQuebra}}><EditCell catIdx={catIdx} prodIdx={prodIdx} field="kgHa" value={fmtN(p.kgHa||culture.kgSemente||0,1)}/></td>}
                               <td style={{padding:padCel,width:colW("Área(ha)"),textAlign:"center",whiteSpace:semQuebra}}><EditCell catIdx={catIdx} prodIdx={prodIdx} field="area" value={fmtN(p.area,1)}/></td>
-                              <td style={{padding:padCel,width:colW("Qtd"),textAlign:"center",color:"#555",whiteSpace:semQuebra}}>
+                              <td style={{padding:padCel,width:colW("Qtd"),textAlign:"center",color:"var(--t-fg-555555, #555)",whiteSpace:semQuebra}}>
                                 {isSementes ? <EditCell catIdx={catIdx} prodIdx={prodIdx} field="qtd" value={fmtN(p.qtd||0,1)}/> : fmtQtdExata(qtd)}
                               </td>
                               <td style={{padding:padCel,width:colW("Unid."),textAlign:"center",whiteSpace:semQuebra}}>
                                 <select value={p.unidade||(isSementes?"bag":"kg")} onChange={e=>updateField(catIdx,prodIdx,"unidade",e.target.value)}
-                                  style={{padding:"2px 4px",border:"1px solid #ddd",borderRadius:3,fontSize:11}}>
+                                  style={{padding:"2px 4px",border:"1px solid var(--t-bd-dddddd, #ddd)",borderRadius:3,fontSize:11}}>
                                   <option value="kg">kg</option>
                                   <option value="Lt">Lt</option>
                                   <option value="Tn">Tn</option>
@@ -7747,14 +7813,14 @@ function App() {
                                   <option value="sc">sc</option>
                                 </select>
                               </td>
-                              <td style={{padding:padCel,width:colW("Fase"),textAlign:"center",color:"#777",whiteSpace:semQuebra}}><EditCell catIdx={catIdx} prodIdx={prodIdx} field="fase" type="text" value={p.fase}/></td>
-                              <td style={{padding:"3px 4px",width:colW("Obs"),textAlign:"center",color:"#888",overflowWrap:"break-word",verticalAlign:"middle"}}><ObsCell catIdx={catIdx} prodIdx={prodIdx} value={p.obs}/></td>
-                              <td style={{padding:padCel,width:colW("Ref.(R$)"),textAlign:"center",color:"#888",textDecoration:comprado?"line-through":"",whiteSpace:semQuebra}}><EditCell catIdx={catIdx} prodIdx={prodIdx} field="preco_unit" value={fmt(p.preco_unit)}/></td>
-                              <td style={{padding:padCel,width:colW("Compra(R$)"),textAlign:"center",fontWeight:comprado?700:400,color:comprado?"#2e7d32":"#bbb",whiteSpace:semQuebra}}><EditCell catIdx={catIdx} prodIdx={prodIdx} field="preco_compra" value={comprado?fmt(p.preco_compra):""}/></td>
-                              <td style={{padding:padCel,width:colW("Total"),textAlign:"center",fontWeight:700,color:comprado?"#2e7d32":colors.bg,whiteSpace:semQuebra}}>{fmt(total)}</td>
-                              <td style={{padding:padCel,width:colW("R$/ha"),textAlign:"center",color:"#666",whiteSpace:semQuebra}}>{(()=>{ const areaRef = isSementes ? (p.area||0) : culture.area; return areaRef>0?fmt(total/areaRef):"-"; })()}</td>
+                              <td style={{padding:padCel,width:colW("Fase"),textAlign:"center",color:"var(--t-fg-777777, #777)",whiteSpace:semQuebra}}><EditCell catIdx={catIdx} prodIdx={prodIdx} field="fase" type="text" value={p.fase}/></td>
+                              <td style={{padding:"3px 4px",width:colW("Obs"),textAlign:"center",color:"var(--t-fg-888888, #888)",overflowWrap:"break-word",verticalAlign:"middle"}}><ObsCell catIdx={catIdx} prodIdx={prodIdx} value={p.obs}/></td>
+                              <td style={{padding:padCel,width:colW("Ref.(R$)"),textAlign:"center",color:"var(--t-fg-888888, #888)",textDecoration:comprado?"line-through":"",whiteSpace:semQuebra}}><EditCell catIdx={catIdx} prodIdx={prodIdx} field="preco_unit" value={fmt(p.preco_unit)}/></td>
+                              <td style={{padding:padCel,width:colW("Compra(R$)"),textAlign:"center",fontWeight:comprado?700:400,color:comprado?"var(--t-fg-2e7d32, #2e7d32)":"var(--t-fg-bbbbbb, #bbb)",whiteSpace:semQuebra}}><EditCell catIdx={catIdx} prodIdx={prodIdx} field="preco_compra" value={comprado?fmt(p.preco_compra):""}/></td>
+                              <td style={{padding:padCel,width:colW("Total"),textAlign:"center",fontWeight:700,color:comprado?"var(--t-fg-2e7d32, #2e7d32)":colors.bgTxt,whiteSpace:semQuebra}}>{fmt(total)}</td>
+                              <td style={{padding:padCel,width:colW("R$/ha"),textAlign:"center",color:"var(--t-fg-666666, #666)",whiteSpace:semQuebra}}>{(()=>{ const areaRef = isSementes ? (p.area||0) : culture.area; return areaRef>0?fmt(total/areaRef):"-"; })()}</td>
                               <td style={{padding:padCel,width:colW("Revenda"),textAlign:"center",overflowWrap:"break-word"}}><EditCell catIdx={catIdx} prodIdx={prodIdx} field="revenda" type="text" value={p.revenda}/></td>
-                              <td style={{padding:padCel,width:colW("Venc."),textAlign:"center",color:"#888",fontSize:10,whiteSpace:semQuebra}}><EditCell catIdx={catIdx} prodIdx={prodIdx} field="vencimento" type="text" value={p.vencimento}/></td>
+                              <td style={{padding:padCel,width:colW("Venc."),textAlign:"center",color:"var(--t-fg-888888, #888)",fontSize:10,whiteSpace:semQuebra}}><EditCell catIdx={catIdx} prodIdx={prodIdx} field="vencimento" type="text" value={p.vencimento}/></td>
                               <td style={{padding:"6px 4px",width:colW(""),textAlign:"center"}}>
                                 {/* tabIndex -1: o Tab anda pelos campos da linha, nunca parando num botão que apaga o produto. */}
                                 <div style={{display:"flex",gap:2,alignItems:"center",justifyContent:"center"}}>
@@ -7766,18 +7832,18 @@ function App() {
                           );
                         })}
                         {addingTo?.catIdx===catIdx?(
-                          <tr style={{background:"#fffde7"}}>
+                          <tr style={{background:"var(--t-bg-fffde7, #fffde7)"}}>
                             {addRowFields.map((field,i)=>(
                               <td key={i} style={{padding:"5px 6px"}}>
                                 {field?(<input placeholder={field} type={["dose","kgHa","area","preco_unit"].includes(field)?"number":"text"} step="any"
                                   value={newProd[field]||""} onChange={e=>setNewProd(p=>({...p,[field]:e.target.value}))}
-                                  style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3}}/>)
-                                :<span style={{color:"#bbb",fontSize:10}}>-</span>}
+                                  style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3}}/>)
+                                :<span style={{color:"var(--t-fg-bbbbbb, #bbb)",fontSize:10}}>-</span>}
                               </td>
                             ))}
                             <td style={{padding:"5px 6px"}}>
                               <button onClick={()=>addProduct(catIdx)} style={{background:colors.bg,color:"#fff",border:"none",borderRadius:4,padding:"3px 8px",cursor:"pointer",fontSize:12,marginRight:3}}>✓</button>
-                              <button onClick={()=>setAddingTo(null)} style={{background:"#eee",border:"none",borderRadius:4,padding:"3px 6px",cursor:"pointer",fontSize:12}}>✕</button>
+                              <button onClick={()=>setAddingTo(null)} style={{background:"var(--t-bg-eeeeee, #eee)",border:"none",borderRadius:4,padding:"3px 6px",cursor:"pointer",fontSize:12}}>✕</button>
                             </td>
                           </tr>
                         ):(
@@ -7795,18 +7861,18 @@ function App() {
           })}
 
           {/* Op costs */}
-          <div style={{background:"#fff",borderRadius:10,overflow:"hidden",boxShadow:"0 1px 4px rgba(0,0,0,0.07)",marginTop:12}}>
+          <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,overflow:"hidden",boxShadow:"0 1px 4px rgba(0,0,0,0.07)",marginTop:12}}>
             <div style={{background:"#37474f",color:"#fff",padding:"10px 16px",fontWeight:700,fontSize:13}}>🚜 Custos Operacionais (R$/ha)</div>
             <div style={{display:"flex",flexWrap:"wrap",gap:10,padding:14}}>
               {Object.entries(culture.op_costs||{}).map(([key,val])=>(
-                <div key={key} style={{background:"#f5f5f5",borderRadius:7,padding:"9px 14px",minWidth:140}}>
-                  <div style={{fontSize:10,color:"#888",marginBottom:3}}>{key}</div>
+                <div key={key} style={{background:"var(--t-bg-f5f5f5, #f5f5f5)",borderRadius:7,padding:"9px 14px",minWidth:140}}>
+                  <div style={{fontSize:10,color:"var(--t-fg-888888, #888)",marginBottom:3}}>{key}</div>
                   {editingOp===key
                     ?<input autoFocus type="number" defaultValue={val} step="10"
-                        style={{fontSize:16,fontWeight:700,color:"#37474f",border:"2px solid #546e7a",borderRadius:4,width:90,padding:"2px 5px"}}
+                        style={{fontSize:16,fontWeight:700,color:"var(--t-fg-37474f, #37474f)",border:"2px solid #546e7a",borderRadius:4,width:90,padding:"2px 5px"}}
                         onBlur={e=>{updateOpCost(key,e.target.value);setEditingOp(null);}}
                         onKeyDown={e=>{if(e.key==="Enter")e.target.blur();}}/>
-                    :<div style={{fontSize:16,fontWeight:700,color:"#37474f",cursor:"pointer"}} onClick={()=>setEditingOp(key)}>{fmt(val)} <span style={{fontSize:10,color:"#bbb"}}>✏</span></div>
+                    :<div style={{fontSize:16,fontWeight:700,color:"var(--t-fg-37474f, #37474f)",cursor:"pointer"}} onClick={()=>setEditingOp(key)}>{fmt(val)} <span style={{fontSize:10,color:"var(--t-fg-bbbbbb, #bbb)"}}>✏</span></div>
                   }
                 </div>
               ))}
@@ -7853,31 +7919,31 @@ function App() {
         return (
           <div style={{padding:"16px"}}>
             <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:12,marginBottom:20}}>
-              <div style={{background:"#fff",borderRadius:10,padding:"16px",boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
-                <div style={{fontSize:11,color:"#888"}}>Área Total</div>
-                <div style={{fontSize:22,fontWeight:800,color:"#1a3a1a"}}>{fmtN(totalArea)} ha</div>
+              <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,padding:"16px",boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
+                <div style={{fontSize:11,color:"var(--t-fg-888888, #888)"}}>Área Total</div>
+                <div style={{fontSize:22,fontWeight:800,color:"var(--t-fg-1a3a1a, #1a3a1a)"}}>{fmtN(totalArea)} ha</div>
               </div>
-              <div style={{background:"#fff",borderRadius:10,padding:"16px",boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
-                <div style={{fontSize:11,color:"#888"}}>Total Insumos (ref.)</div>
-                <div style={{fontSize:22,fontWeight:800,color:"#1a3a1a"}}>{fmt(totalRef)}</div>
+              <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,padding:"16px",boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
+                <div style={{fontSize:11,color:"var(--t-fg-888888, #888)"}}>Total Insumos (ref.)</div>
+                <div style={{fontSize:22,fontWeight:800,color:"var(--t-fg-1a3a1a, #1a3a1a)"}}>{fmt(totalRef)}</div>
               </div>
-              <div style={{background:"#fff",borderRadius:10,padding:"16px",boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
-                <div style={{fontSize:11,color:"#888"}}>Média/ha</div>
-                <div style={{fontSize:22,fontWeight:800,color:"#1a3a1a"}}>{totalArea>0?fmt(totalRef/totalArea):"-"}</div>
+              <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,padding:"16px",boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
+                <div style={{fontSize:11,color:"var(--t-fg-888888, #888)"}}>Média/ha</div>
+                <div style={{fontSize:22,fontWeight:800,color:"var(--t-fg-1a3a1a, #1a3a1a)"}}>{totalArea>0?fmt(totalRef/totalArea):"-"}</div>
               </div>
             </div>
             {summary.filter(c=>c.ativo).map(c=>(
-              <div key={c.name} style={{background:"#fff",borderRadius:12,overflow:"hidden",boxShadow:"0 2px 8px rgba(0,0,0,0.08)",marginBottom:14}}>
+              <div key={c.name} style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:12,overflow:"hidden",boxShadow:"0 2px 8px rgba(0,0,0,0.08)",marginBottom:14}}>
                 <div style={{background:cColors[c.name]?.bg||"#333",color:"#fff",padding:"12px 18px",display:"flex",justifyContent:"space-between",alignItems:"center"}}>
                   <div style={{fontWeight:800,fontSize:16}}>{c.name} — {fmtN(c.area)} ha</div>
                   <div style={{fontSize:13,fontWeight:700}}>Total/ha: {fmt(c.total)}</div>
                 </div>
                 <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(140px,1fr))",gap:10,padding:14}}>
                   {c.cats.map(cat=>(
-                    <div key={cat.name} style={{background:"#f8f9fa",borderRadius:8,padding:"9px 12px"}}>
-                      <div style={{fontSize:10,color:"#888",marginBottom:3}}>{cat.name}</div>
-                      <div style={{fontSize:14,fontWeight:700,color:cColors[c.name]?.bg||"#333"}}>{fmt(cat.total)}</div>
-                      <div style={{fontSize:10,color:"#aaa"}}>{c.area>0?fmt(cat.total/c.area):"-"}/ha</div>
+                    <div key={cat.name} style={{background:"var(--t-bg-f8f9fa, #f8f9fa)",borderRadius:8,padding:"9px 12px"}}>
+                      <div style={{fontSize:10,color:"var(--t-fg-888888, #888)",marginBottom:3}}>{cat.name}</div>
+                      <div style={{fontSize:14,fontWeight:700,color:cColors[c.name]?.bg||"var(--t-fg-333333, #333)"}}>{fmt(cat.total)}</div>
+                      <div style={{fontSize:10,color:"var(--t-fg-aaaaaa, #aaa)"}}>{c.area>0?fmt(cat.total/c.area):"-"}/ha</div>
                     </div>
                   ))}
                 </div>
@@ -7913,65 +7979,65 @@ function App() {
           <div style={{display:"flex",gap:6,marginBottom:14}}>
             {[["verao","🌱 Verão"],["inv","🌾 Inverno"]].map(([t,l])=>(
               <button key={t} onClick={()=>setColheitaTipoTab(t)}
-                style={{padding:"7px 16px",background:colheitaTipoTab===t?corTab:"#fff",border:`1px solid ${colheitaTipoTab===t?corTab:"#ddd"}`,borderRadius:20,color:colheitaTipoTab===t?"#fff":"#555",fontSize:12,cursor:"pointer",fontWeight:colheitaTipoTab===t?700:400}}>{l}</button>
+                style={{padding:"7px 16px",background:colheitaTipoTab===t?corTab:"var(--t-bg-ffffff, #fff)",border:`1px solid ${colheitaTipoTab===t?corTab:"var(--t-bd-dddddd, #ddd)"}`,borderRadius:20,color:colheitaTipoTab===t?"#fff":"var(--t-fg-555555, #555)",fontSize:12,cursor:"pointer",fontWeight:colheitaTipoTab===t?700:400}}>{l}</button>
             ))}
           </div>
-          <div style={{background:"#fff",borderRadius:10,padding:"14px 18px",marginBottom:14,boxShadow:"0 1px 4px rgba(0,0,0,0.08)",display:"flex",alignItems:"center",gap:16,flexWrap:"wrap"}}>
+          <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,padding:"14px 18px",marginBottom:14,boxShadow:"0 1px 4px rgba(0,0,0,0.08)",display:"flex",alignItems:"center",gap:16,flexWrap:"wrap"}}>
             <div>
-              <div style={{fontSize:11,color:"#888",textTransform:"uppercase",letterSpacing:1}}>Área colhida</div>
-              <div style={{fontSize:20,fontWeight:800,color:"#2e7d32"}}>{fmtN(colheitaTotais.totalArea,1)} ha</div>
+              <div style={{fontSize:11,color:"var(--t-fg-888888, #888)",textTransform:"uppercase",letterSpacing:1}}>Área colhida</div>
+              <div style={{fontSize:20,fontWeight:800,color:"var(--t-fg-2e7d32, #2e7d32)"}}>{fmtN(colheitaTotais.totalArea,1)} ha</div>
             </div>
-            <div style={{borderLeft:"1px solid #eee",paddingLeft:16}}>
-              <div style={{fontSize:11,color:"#888"}}>Total colhido</div>
-              <div style={{fontSize:18,fontWeight:700,color:"#2e7d32"}}>{fmtN(colheitaTotais.totalSacas,1)} sc</div>
+            <div style={{borderLeft:"1px solid var(--t-bd-eeeeee, #eee)",paddingLeft:16}}>
+              <div style={{fontSize:11,color:"var(--t-fg-888888, #888)"}}>Total colhido</div>
+              <div style={{fontSize:18,fontWeight:700,color:"var(--t-fg-2e7d32, #2e7d32)"}}>{fmtN(colheitaTotais.totalSacas,1)} sc</div>
             </div>
-            <div style={{borderLeft:"1px solid #eee",paddingLeft:16}}>
-              <div style={{fontSize:11,color:"#888"}}>Produtividade média</div>
-              <div style={{fontSize:18,fontWeight:700,color:"#2e7d32"}}>{fmtN(colheitaTotais.media,1)} sc/ha</div>
+            <div style={{borderLeft:"1px solid var(--t-bd-eeeeee, #eee)",paddingLeft:16}}>
+              <div style={{fontSize:11,color:"var(--t-fg-888888, #888)"}}>Produtividade média</div>
+              <div style={{fontSize:18,fontWeight:700,color:"var(--t-fg-2e7d32, #2e7d32)"}}>{fmtN(colheitaTotais.media,1)} sc/ha</div>
             </div>
             <div style={{marginLeft:"auto",display:"flex",gap:8,alignItems:"center"}}>
               <ImportButton label="Importar planilha" color="#2e7d32" onFile={handleImportColheita}/>
-              <button onClick={()=>{setNewColheita(p=>({...p,tipo:colheitaTipoTab,loteId:""}));setAddingColheita(a=>!a);}} style={{padding:"6px 14px",background:"none",border:"1px dashed #2e7d32",color:"#2e7d32",borderRadius:6,fontSize:11,cursor:"pointer"}}>+ Registro</button>
+              <button onClick={()=>{setNewColheita(p=>({...p,tipo:colheitaTipoTab,loteId:""}));setAddingColheita(a=>!a);}} style={{padding:"6px 14px",background:"none",border:"1px dashed #2e7d32",color:"var(--t-fg-2e7d32, #2e7d32)",borderRadius:6,fontSize:11,cursor:"pointer"}}>+ Registro</button>
             </div>
           </div>
           {faltantes.length>0 && (
-            <div style={{background:"#e3f2fd",border:"1px solid #90caf9",borderRadius:8,padding:"10px 14px",marginBottom:10,fontSize:12,color:"#1565C0",display:"flex",alignItems:"center",gap:10,flexWrap:"wrap"}}>
+            <div style={{background:"var(--t-bg-e3f2fd, #e3f2fd)",border:"1px solid var(--t-bd-90caf9, #90caf9)",borderRadius:8,padding:"10px 14px",marginBottom:10,fontSize:12,color:"var(--t-fg-1565c0, #1565C0)",display:"flex",alignItems:"center",gap:10,flexWrap:"wrap"}}>
               📋 {faltantes.length} lote(s) do Planejamento {colheitaTipoTab==="verao"?"Verão":"Inverno"} desta safra ainda sem registro de colheita.
               <button onClick={importarTodosLotesPlanejamento} style={{padding:"6px 14px",background:"#1565C0",border:"none",borderRadius:6,color:"#fff",fontSize:11,fontWeight:700,cursor:"pointer"}}>📥 Importar todos os lotes</button>
             </div>
           )}
-          {importMsg?.modulo==="colheita" && <div style={{background:"#fffde7",border:"1px solid #fbc02d",borderRadius:8,padding:"8px 14px",marginBottom:10,fontSize:12,color:"#7a5c00"}}>{importMsg.texto}</div>}
-          <div style={{fontSize:11,color:"#999",marginBottom:8}}>O lote é resolvido pelo nome cadastrado no Planejamento de Campo (Verão/Inverno), de onde vêm cultura, área e previsão de colheita. Colunas reconhecidas na importação: lote, cultura (opcional, sobrepõe o plano), data, área_ha (opcional), sacas (ou kg), umidade, pmg, obs.</div>
+          {importMsg?.modulo==="colheita" && <div style={{background:"var(--t-bg-fffde7, #fffde7)",border:"1px solid #fbc02d",borderRadius:8,padding:"8px 14px",marginBottom:10,fontSize:12,color:"var(--t-fg-7a5c00, #7a5c00)"}}>{importMsg.texto}</div>}
+          <div style={{fontSize:11,color:"var(--t-fg-999999, #999)",marginBottom:8}}>O lote é resolvido pelo nome cadastrado no Planejamento de Campo (Verão/Inverno), de onde vêm cultura, área e previsão de colheita. Colunas reconhecidas na importação: lote, cultura (opcional, sobrepõe o plano), data, área_ha (opcional), sacas (ou kg), umidade, pmg, obs.</div>
 
-          <div style={{background:"#fff",borderRadius:10,overflow:"hidden",boxShadow:"0 1px 4px rgba(0,0,0,0.07)"}}>
+          <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,overflow:"hidden",boxShadow:"0 1px 4px rgba(0,0,0,0.07)"}}>
             <div style={{overflowX:"auto"}}>
             <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
               <thead>
-                <tr style={{background:"#e8f5e9"}}>
+                <tr style={{background:"var(--t-bg-e8f5e9, #e8f5e9)"}}>
                   {["Lote","Cultura","Variedade","População","Data Plantio","Data","Área(ha)","Sacas","Sc/ha","PMG(g)","Umid.(%)","Prev. Colheita","Obs",""].map(h=>(
-                    <th key={h} style={{padding:"7px 9px",textAlign:["Lote","Cultura","Variedade","Obs"].includes(h)?"left":"right",color:"#2e7d32",fontSize:10,letterSpacing:1,textTransform:"uppercase",borderBottom:"1px solid #a5d6a7",whiteSpace:"nowrap"}}>{h}</th>
+                    <th key={h} style={{padding:"7px 9px",textAlign:["Lote","Cultura","Variedade","Obs"].includes(h)?"left":"right",color:"var(--t-fg-2e7d32, #2e7d32)",fontSize:10,letterSpacing:1,textTransform:"uppercase",borderBottom:"1px solid var(--t-bd-a5d6a7, #a5d6a7)",whiteSpace:"nowrap"}}>{h}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
                 {recsTab.map((r,i)=>{
                   const prod = r.areaHa>0 ? r.sacas/r.areaHa : 0;
-                  const bg = i%2===0?"#fff":"#fafafa";
+                  const bg = i%2===0?"var(--t-bg-ffffff, #fff)":"var(--t-bg-fafafa, #fafafa)";
                   return (
                     <tr key={r.id} style={{background:bg}}>
                       <td style={{padding:"6px 9px",fontWeight:600}}><RecEditCell recKey={"col|"+r.id} field="lote" value={r.lote} onCommit={v=>updateRecordField(setColheitaRecords,r.id,"lote",v)}/></td>
                       <td style={{padding:"6px 9px"}}><RecEditCell recKey={"col|"+r.id} field="cultura" value={r.cultura} onCommit={v=>updateRecordField(setColheitaRecords,r.id,"cultura",v)}/></td>
-                      <td style={{padding:"6px 9px",color:"#555"}}>{r.variedade||"—"}</td>
-                      <td style={{padding:"6px 9px",textAlign:"right",color:"#888",fontSize:11}}>{r.populacao||"—"}</td>
-                      <td style={{padding:"6px 9px",textAlign:"right",color:"#888",fontSize:11}}>{r.dataPlantio||"—"}</td>
+                      <td style={{padding:"6px 9px",color:"var(--t-fg-555555, #555)"}}>{r.variedade||"—"}</td>
+                      <td style={{padding:"6px 9px",textAlign:"right",color:"var(--t-fg-888888, #888)",fontSize:11}}>{r.populacao||"—"}</td>
+                      <td style={{padding:"6px 9px",textAlign:"right",color:"var(--t-fg-888888, #888)",fontSize:11}}>{r.dataPlantio||"—"}</td>
                       <td style={{padding:"6px 9px",textAlign:"right"}}><RecEditCell recKey={"col|"+r.id} field="data" align="right" value={r.data} onCommit={v=>updateRecordField(setColheitaRecords,r.id,"data",v)}/></td>
                       <td style={{padding:"6px 9px",textAlign:"right"}}><RecEditCell recKey={"col|"+r.id} field="areaHa" type="number" align="right" value={fmtN(r.areaHa,1)} onCommit={v=>updateRecordField(setColheitaRecords,r.id,"areaHa",v,true)}/></td>
                       <td style={{padding:"6px 9px",textAlign:"right"}}><RecEditCell recKey={"col|"+r.id} field="sacas" type="number" align="right" value={fmtN(r.sacas,1)} onCommit={v=>updateRecordField(setColheitaRecords,r.id,"sacas",v,true)}/></td>
-                      <td style={{padding:"6px 9px",textAlign:"right",fontWeight:700,color:"#2e7d32"}}>{fmtN(prod,1)}</td>
+                      <td style={{padding:"6px 9px",textAlign:"right",fontWeight:700,color:"var(--t-fg-2e7d32, #2e7d32)"}}>{fmtN(prod,1)}</td>
                       <td style={{padding:"6px 9px",textAlign:"right"}}><RecEditCell recKey={"col|"+r.id} field="pmg" type="number" align="right" value={fmtN(r.pmg||0,1)} onCommit={v=>updateRecordField(setColheitaRecords,r.id,"pmg",v,true)}/></td>
                       <td style={{padding:"6px 9px",textAlign:"right"}}><RecEditCell recKey={"col|"+r.id} field="umidade" type="number" align="right" value={fmtN(r.umidade,1)} onCommit={v=>updateRecordField(setColheitaRecords,r.id,"umidade",v,true)}/></td>
-                      <td style={{padding:"6px 9px",textAlign:"right",color:"#888",fontSize:11}}>{r.previsaoColheita||"—"}</td>
-                      <td style={{padding:"6px 9px",color:"#888"}}><RecEditCell recKey={"col|"+r.id} field="obs" value={r.obs} onCommit={v=>updateRecordField(setColheitaRecords,r.id,"obs",v)}/></td>
+                      <td style={{padding:"6px 9px",textAlign:"right",color:"var(--t-fg-888888, #888)",fontSize:11}}>{r.previsaoColheita||"—"}</td>
+                      <td style={{padding:"6px 9px",color:"var(--t-fg-888888, #888)"}}><RecEditCell recKey={"col|"+r.id} field="obs" value={r.obs} onCommit={v=>updateRecordField(setColheitaRecords,r.id,"obs",v)}/></td>
                       <td style={{padding:"6px 4px",textAlign:"center"}}>
                         <button onClick={()=>{if(window.confirm("Remover registro?"))deleteRecord(setColheitaRecords,r.id);}} style={{background:"none",border:"none",cursor:"pointer",color:"#e57373",fontSize:14}}>✕</button>
                       </td>
@@ -7979,37 +8045,37 @@ function App() {
                   );
                 })}
                 {addingColheita && (
-                  <tr style={{background:"#fffde7"}}>
+                  <tr style={{background:"var(--t-bg-fffde7, #fffde7)"}}>
                     <td style={{padding:"5px 6px"}} colSpan={2}>
                       <select value={newColheita.loteId} onChange={e=>{
                           const lote = lotesDisponiveis.find(l=>l.id===e.target.value);
                           setNewColheita(p=>({...p,loteId:e.target.value,areaHa:lote?lote.area:""}));
-                        }} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3}}>
+                        }} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3}}>
                         <option value="">Selecione o lote...</option>
                         {lotesDisponiveis.map(l=><option key={l.id} value={l.id}>{l.lote} — {l.cultura}</option>)}
                       </select>
                     </td>
                     {(()=>{ const loteSel = lotesDisponiveis.find(l=>l.id===newColheita.loteId); return (<>
-                      <td style={{padding:"5px 6px",fontSize:11,color:"#888"}}>{loteSel?.variedade||"—"}</td>
-                      <td style={{padding:"5px 6px",textAlign:"right",fontSize:11,color:"#888"}}>{loteSel?.populacao||"—"}</td>
-                      <td style={{padding:"5px 6px",textAlign:"right",fontSize:11,color:"#888"}}>{loteSel?.dataPlantio||"—"}</td>
+                      <td style={{padding:"5px 6px",fontSize:11,color:"var(--t-fg-888888, #888)"}}>{loteSel?.variedade||"—"}</td>
+                      <td style={{padding:"5px 6px",textAlign:"right",fontSize:11,color:"var(--t-fg-888888, #888)"}}>{loteSel?.populacao||"—"}</td>
+                      <td style={{padding:"5px 6px",textAlign:"right",fontSize:11,color:"var(--t-fg-888888, #888)"}}>{loteSel?.dataPlantio||"—"}</td>
                     </>); })()}
-                    <td style={{padding:"5px 6px"}}><input placeholder="Data" value={newColheita.data} onChange={e=>setNewColheita(p=>({...p,data:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3}}/></td>
-                    <td style={{padding:"5px 6px"}}><input placeholder="Área" type="number" step="any" value={newColheita.areaHa} onChange={e=>setNewColheita(p=>({...p,areaHa:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3}}/></td>
-                    <td style={{padding:"5px 6px"}}><input placeholder="Sacas" type="number" step="any" value={newColheita.sacas} onChange={e=>setNewColheita(p=>({...p,sacas:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3}}/></td>
+                    <td style={{padding:"5px 6px"}}><input placeholder="Data" value={newColheita.data} onChange={e=>setNewColheita(p=>({...p,data:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3}}/></td>
+                    <td style={{padding:"5px 6px"}}><input placeholder="Área" type="number" step="any" value={newColheita.areaHa} onChange={e=>setNewColheita(p=>({...p,areaHa:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3}}/></td>
+                    <td style={{padding:"5px 6px"}}><input placeholder="Sacas" type="number" step="any" value={newColheita.sacas} onChange={e=>setNewColheita(p=>({...p,sacas:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3}}/></td>
                     <td/>
-                    <td style={{padding:"5px 6px"}}><input placeholder="PMG(g)" type="number" step="any" value={newColheita.pmg} onChange={e=>setNewColheita(p=>({...p,pmg:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3}}/></td>
-                    <td style={{padding:"5px 6px"}}><input placeholder="Umid.%" type="number" step="any" value={newColheita.umidade} onChange={e=>setNewColheita(p=>({...p,umidade:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3}}/></td>
+                    <td style={{padding:"5px 6px"}}><input placeholder="PMG(g)" type="number" step="any" value={newColheita.pmg} onChange={e=>setNewColheita(p=>({...p,pmg:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3}}/></td>
+                    <td style={{padding:"5px 6px"}}><input placeholder="Umid.%" type="number" step="any" value={newColheita.umidade} onChange={e=>setNewColheita(p=>({...p,umidade:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3}}/></td>
                     <td/>
-                    <td style={{padding:"5px 6px"}}><input placeholder="Obs" value={newColheita.obs} onChange={e=>setNewColheita(p=>({...p,obs:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3}}/></td>
+                    <td style={{padding:"5px 6px"}}><input placeholder="Obs" value={newColheita.obs} onChange={e=>setNewColheita(p=>({...p,obs:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3}}/></td>
                     <td style={{padding:"5px 6px"}}>
                       <button onClick={submitColheita} style={{background:"#2e7d32",color:"#fff",border:"none",borderRadius:4,padding:"3px 8px",cursor:"pointer",fontSize:12,marginRight:3}}>✓</button>
-                      <button onClick={()=>setAddingColheita(false)} style={{background:"#eee",border:"none",borderRadius:4,padding:"3px 6px",cursor:"pointer",fontSize:12}}>✕</button>
+                      <button onClick={()=>setAddingColheita(false)} style={{background:"var(--t-bg-eeeeee, #eee)",border:"none",borderRadius:4,padding:"3px 6px",cursor:"pointer",fontSize:12}}>✕</button>
                     </td>
                   </tr>
                 )}
                 {recsTab.length===0 && !addingColheita && (
-                  <tr><td colSpan={14} style={{padding:"20px",textAlign:"center",color:"#bbb",fontSize:12}}>Nenhum registro de colheita {colheitaTipoTab==="verao"?"de Verão":"de Inverno"} ainda. Importe uma planilha ou adicione manualmente.</td></tr>
+                  <tr><td colSpan={14} style={{padding:"20px",textAlign:"center",color:"var(--t-fg-bbbbbb, #bbb)",fontSize:12}}>Nenhum registro de colheita {colheitaTipoTab==="verao"?"de Verão":"de Inverno"} ainda. Importe uma planilha ou adicione manualmente.</td></tr>
                 )}
               </tbody>
             </table>
@@ -8035,91 +8101,91 @@ function App() {
             <div style={{display:"flex",gap:6,marginBottom:14,flexWrap:"wrap"}}>
               {CULTS.map(c=>(
                 <button key={c} onClick={()=>{setVendaCulturaTab(c);setVendaFiltroSafra("Todas");}}
-                  style={{padding:"7px 16px",background:vendaCulturaTab===c?cc.bg:"#fff",border:`1px solid ${vendaCulturaTab===c?cc.bg:"#ddd"}`,borderRadius:20,color:vendaCulturaTab===c?"#fff":"#555",fontSize:12,cursor:"pointer",fontWeight:vendaCulturaTab===c?700:400}}>{c}</button>
+                  style={{padding:"7px 16px",background:vendaCulturaTab===c?cc.bg:"var(--t-bg-ffffff, #fff)",border:`1px solid ${vendaCulturaTab===c?cc.bg:"var(--t-bd-dddddd, #ddd)"}`,borderRadius:20,color:vendaCulturaTab===c?"#fff":"var(--t-fg-555555, #555)",fontSize:12,cursor:"pointer",fontWeight:vendaCulturaTab===c?700:400}}>{c}</button>
               ))}
             </div>
 
             <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(160px,1fr))",gap:12,marginBottom:14}}>
-              <div style={{background:"#fff",borderRadius:10,padding:14,boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
-                <div style={{fontSize:11,color:"#888"}}>Total vendido ({vendaCulturaTab})</div>
-                <div style={{fontSize:18,fontWeight:800,color:cc.bg}}>{fmt(totalVendido)}</div>
+              <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,padding:14,boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
+                <div style={{fontSize:11,color:"var(--t-fg-888888, #888)"}}>Total vendido ({vendaCulturaTab})</div>
+                <div style={{fontSize:18,fontWeight:800,color:tc(cc.bg,"fg")}}>{fmt(totalVendido)}</div>
               </div>
-              <div style={{background:"#fff",borderRadius:10,padding:14,boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
-                <div style={{fontSize:11,color:"#888"}}>Total quantidade</div>
-                <div style={{fontSize:18,fontWeight:800,color:cc.bg}}>{fmtN(totalQtd,1)}</div>
+              <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,padding:14,boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
+                <div style={{fontSize:11,color:"var(--t-fg-888888, #888)"}}>Total quantidade</div>
+                <div style={{fontSize:18,fontWeight:800,color:tc(cc.bg,"fg")}}>{fmtN(totalQtd,1)}</div>
               </div>
-              <div style={{background:"#fff",borderRadius:10,padding:14,boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
-                <div style={{fontSize:11,color:"#888"}}>Preço médio</div>
-                <div style={{fontSize:18,fontWeight:800,color:cc.bg}}>{totalQtd>0?fmt(totalVendido/totalQtd):"—"}</div>
+              <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,padding:14,boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
+                <div style={{fontSize:11,color:"var(--t-fg-888888, #888)"}}>Preço médio</div>
+                <div style={{fontSize:18,fontWeight:800,color:tc(cc.bg,"fg")}}>{totalQtd>0?fmt(totalVendido/totalQtd):"—"}</div>
               </div>
             </div>
 
             <div style={{display:"flex",gap:8,marginBottom:14,alignItems:"center",flexWrap:"wrap"}}>
-              <select value={vendaFiltroSafra} onChange={e=>setVendaFiltroSafra(e.target.value)} style={{padding:"6px 10px",border:"1px solid #ddd",borderRadius:6,fontSize:12}}>
+              <select value={vendaFiltroSafra} onChange={e=>setVendaFiltroSafra(e.target.value)} style={{padding:"6px 10px",border:"1px solid var(--t-bd-dddddd, #ddd)",borderRadius:6,fontSize:12}}>
                 {safrasDaCultura.map(s=><option key={s}>{s}</option>)}
               </select>
               <button onClick={()=>{setNewVenda(p=>({...p,cultura:vendaCulturaTab}));setVendaSubmitError("");setAddingVenda(a=>!a);}}
-                style={{padding:"6px 14px",background:"none",border:`1px dashed ${cc.bg}`,color:cc.bg,borderRadius:6,fontSize:11,cursor:"pointer"}}>+ Nova Venda</button>
+                style={{padding:"6px 14px",background:"none",border:`1px dashed ${cc.bg}`,color:tc(cc.bg,"fg"),borderRadius:6,fontSize:11,cursor:"pointer"}}>+ Nova Venda</button>
             </div>
 
-            <div style={{background:"#fff",borderRadius:10,overflow:"hidden",boxShadow:"0 1px 4px rgba(0,0,0,0.07)"}}>
+            <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,overflow:"hidden",boxShadow:"0 1px 4px rgba(0,0,0,0.07)"}}>
               <div style={{overflowX:"auto"}}>
               <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
                 <thead>
-                  <tr style={{background:cc.light||"#e3f2fd"}}>
+                  <tr style={{background:tc(cc.light,"bg")||"var(--t-bg-e3f2fd, #e3f2fd)"}}>
                     {["Safra","Qtd","Unid.","R$/Unid.","Total","Comprador","Dt.Entrega","Dt.Pgto","Obs",""].map(h=>(
-                      <th key={h} style={{padding:"7px 9px",textAlign:["Safra","Comprador","Dt.Entrega","Dt.Pgto","Obs"].includes(h)?"left":"right",color:cc.accent||cc.bg,fontSize:10,letterSpacing:1,textTransform:"uppercase",borderBottom:"1px solid #0002",whiteSpace:"nowrap"}}>{h}</th>
+                      <th key={h} style={{padding:"7px 9px",textAlign:["Safra","Comprador","Dt.Entrega","Dt.Pgto","Obs"].includes(h)?"left":"right",color:tc(cc.accent,"fg")||tc(cc.bg,"fg"),fontSize:10,letterSpacing:1,textTransform:"uppercase",borderBottom:"1px solid #0002",whiteSpace:"nowrap"}}>{h}</th>
                     ))}
                   </tr>
                 </thead>
                 <tbody>
                   {filtradas.map((v,i)=>(
-                    <tr key={v.id} style={{background:i%2===0?"#fff":"#fafafa"}}>
-                      <td style={{padding:"6px 9px",color:"#888",fontSize:11}}><RecEditCell recKey={"venda|"+v.id} field="safra" value={v.safra} onCommit={val=>updateRecordField(setVendasRecords,v.id,"safra",val)}/></td>
+                    <tr key={v.id} style={{background:i%2===0?"var(--t-bg-ffffff, #fff)":"var(--t-bg-fafafa, #fafafa)"}}>
+                      <td style={{padding:"6px 9px",color:"var(--t-fg-888888, #888)",fontSize:11}}><RecEditCell recKey={"venda|"+v.id} field="safra" value={v.safra} onCommit={val=>updateRecordField(setVendasRecords,v.id,"safra",val)}/></td>
                       <td style={{padding:"6px 9px",textAlign:"right"}}><RecEditCell recKey={"venda|"+v.id} field="qtd" type="number" align="right" value={fmtN(v.qtd,1)} onCommit={val=>updateRecordField(setVendasRecords,v.id,"qtd",val,true)}/></td>
-                      <td style={{padding:"6px 9px",textAlign:"right",color:"#888"}}><RecEditCell recKey={"venda|"+v.id} field="unidade" value={v.unidade} onCommit={val=>updateRecordField(setVendasRecords,v.id,"unidade",val)}/></td>
+                      <td style={{padding:"6px 9px",textAlign:"right",color:"var(--t-fg-888888, #888)"}}><RecEditCell recKey={"venda|"+v.id} field="unidade" value={v.unidade} onCommit={val=>updateRecordField(setVendasRecords,v.id,"unidade",val)}/></td>
                       <td style={{padding:"6px 9px",textAlign:"right"}}><RecEditCell recKey={"venda|"+v.id} field="preco" type="number" align="right" value={fmt(v.preco)} onCommit={val=>updateRecordField(setVendasRecords,v.id,"preco",val,true)}/></td>
-                      <td style={{padding:"6px 9px",textAlign:"right",fontWeight:700,color:cc.bg}}>{fmt((v.qtd||0)*(v.preco||0))}</td>
+                      <td style={{padding:"6px 9px",textAlign:"right",fontWeight:700,color:tc(cc.bg,"fg")}}>{fmt((v.qtd||0)*(v.preco||0))}</td>
                       <td style={{padding:"6px 9px",fontWeight:600}}><RecEditCell recKey={"venda|"+v.id} field="comprador" value={v.comprador} onCommit={val=>updateRecordField(setVendasRecords,v.id,"comprador",val)}/></td>
-                      <td style={{padding:"6px 9px",color:"#888",fontSize:11}}><RecEditCell recKey={"venda|"+v.id} field="dataEntrega" value={v.dataEntrega} onCommit={val=>updateRecordField(setVendasRecords,v.id,"dataEntrega",val)}/></td>
-                      <td style={{padding:"6px 9px",color:"#888",fontSize:11}}><RecEditCell recKey={"venda|"+v.id} field="dataPagamento" value={v.dataPagamento} onCommit={val=>updateRecordField(setVendasRecords,v.id,"dataPagamento",val)}/></td>
-                      <td style={{padding:"6px 9px",color:"#aaa",fontSize:11}}><RecEditCell recKey={"venda|"+v.id} field="obs" value={v.obs} onCommit={val=>updateRecordField(setVendasRecords,v.id,"obs",val)}/></td>
+                      <td style={{padding:"6px 9px",color:"var(--t-fg-888888, #888)",fontSize:11}}><RecEditCell recKey={"venda|"+v.id} field="dataEntrega" value={v.dataEntrega} onCommit={val=>updateRecordField(setVendasRecords,v.id,"dataEntrega",val)}/></td>
+                      <td style={{padding:"6px 9px",color:"var(--t-fg-888888, #888)",fontSize:11}}><RecEditCell recKey={"venda|"+v.id} field="dataPagamento" value={v.dataPagamento} onCommit={val=>updateRecordField(setVendasRecords,v.id,"dataPagamento",val)}/></td>
+                      <td style={{padding:"6px 9px",color:"var(--t-fg-aaaaaa, #aaa)",fontSize:11}}><RecEditCell recKey={"venda|"+v.id} field="obs" value={v.obs} onCommit={val=>updateRecordField(setVendasRecords,v.id,"obs",val)}/></td>
                       <td style={{padding:"6px 4px",textAlign:"center",whiteSpace:"nowrap"}}>
-                        <button onClick={()=>gerarICSVenda(v)} title="Adicionar lembrete de pagamento ao calendário" style={{background:"none",border:"none",cursor:"pointer",color:v.dataPagamento?cc.bg:"#ccc",fontSize:14,marginRight:6}}>📅</button>
+                        <button onClick={()=>gerarICSVenda(v)} title="Adicionar lembrete de pagamento ao calendário" style={{background:"none",border:"none",cursor:"pointer",color:v.dataPagamento?tc(cc.bg,"fg"):"var(--t-fg-cccccc, #ccc)",fontSize:14,marginRight:6}}>📅</button>
                         <button onClick={()=>{if(window.confirm("Remover venda?"))deleteRecord(setVendasRecords,v.id);}} style={{background:"none",border:"none",cursor:"pointer",color:"#e57373",fontSize:14}}>✕</button>
                       </td>
                     </tr>
                   ))}
                   {addingVenda && (
-                    <tr style={{background:"#fffde7"}}>
-                      <td style={{padding:"5px 6px"}}><input placeholder={safraAtiva} value={newVenda.safra} onChange={e=>setNewVenda(p=>({...p,safra:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3}}/></td>
-                      <td style={{padding:"5px 6px"}}><input placeholder="Qtd." type="number" step="any" value={newVenda.qtd} onChange={e=>setNewVenda(p=>({...p,qtd:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3,textAlign:"right"}}/></td>
+                    <tr style={{background:"var(--t-bg-fffde7, #fffde7)"}}>
+                      <td style={{padding:"5px 6px"}}><input placeholder={safraAtiva} value={newVenda.safra} onChange={e=>setNewVenda(p=>({...p,safra:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3}}/></td>
+                      <td style={{padding:"5px 6px"}}><input placeholder="Qtd." type="number" step="any" value={newVenda.qtd} onChange={e=>setNewVenda(p=>({...p,qtd:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3,textAlign:"right"}}/></td>
                       <td style={{padding:"5px 6px"}}>
-                        <select value={newVenda.unidade} onChange={e=>setNewVenda(p=>({...p,unidade:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3}}>
+                        <select value={newVenda.unidade} onChange={e=>setNewVenda(p=>({...p,unidade:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3}}>
                           <option value="sc">sc</option>
                           <option value="ton">ton</option>
                           <option value="kg">kg</option>
                         </select>
                       </td>
-                      <td style={{padding:"5px 6px"}}><input placeholder="R$/Unid." type="number" step="any" value={newVenda.preco} onChange={e=>setNewVenda(p=>({...p,preco:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3,textAlign:"right"}}/></td>
+                      <td style={{padding:"5px 6px"}}><input placeholder="R$/Unid." type="number" step="any" value={newVenda.preco} onChange={e=>setNewVenda(p=>({...p,preco:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3,textAlign:"right"}}/></td>
                       <td/>
-                      <td style={{padding:"5px 6px"}}><input placeholder="Comprador" value={newVenda.comprador} onChange={e=>setNewVenda(p=>({...p,comprador:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3}}/></td>
-                      <td style={{padding:"5px 6px"}}><input placeholder="Dt. Entrega" value={newVenda.dataEntrega} onChange={e=>setNewVenda(p=>({...p,dataEntrega:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3}}/></td>
-                      <td style={{padding:"5px 6px"}}><input placeholder="Dt. Pagamento" value={newVenda.dataPagamento} onChange={e=>setNewVenda(p=>({...p,dataPagamento:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3}}/></td>
-                      <td style={{padding:"5px 6px"}}><input placeholder="Obs" value={newVenda.obs} onChange={e=>setNewVenda(p=>({...p,obs:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3}}/></td>
+                      <td style={{padding:"5px 6px"}}><input placeholder="Comprador" value={newVenda.comprador} onChange={e=>setNewVenda(p=>({...p,comprador:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3}}/></td>
+                      <td style={{padding:"5px 6px"}}><input placeholder="Dt. Entrega" value={newVenda.dataEntrega} onChange={e=>setNewVenda(p=>({...p,dataEntrega:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3}}/></td>
+                      <td style={{padding:"5px 6px"}}><input placeholder="Dt. Pagamento" value={newVenda.dataPagamento} onChange={e=>setNewVenda(p=>({...p,dataPagamento:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3}}/></td>
+                      <td style={{padding:"5px 6px"}}><input placeholder="Obs" value={newVenda.obs} onChange={e=>setNewVenda(p=>({...p,obs:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3}}/></td>
                       <td style={{padding:"5px 6px"}}>
                         <button onClick={submitVenda} style={{background:cc.bg,color:"#fff",border:"none",borderRadius:4,padding:"3px 8px",cursor:"pointer",fontSize:12,marginRight:3}}>✓</button>
-                        <button onClick={()=>{setAddingVenda(false);setVendaSubmitError("");}} style={{background:"#eee",border:"none",borderRadius:4,padding:"3px 6px",cursor:"pointer",fontSize:12}}>✕</button>
+                        <button onClick={()=>{setAddingVenda(false);setVendaSubmitError("");}} style={{background:"var(--t-bg-eeeeee, #eee)",border:"none",borderRadius:4,padding:"3px 6px",cursor:"pointer",fontSize:12}}>✕</button>
                       </td>
                     </tr>
                   )}
                   {addingVenda && vendaSubmitError && (
-                    <tr style={{background:"#fffde7"}}>
-                      <td colSpan={10} style={{padding:"2px 9px 8px",color:"#c62828",fontSize:11,fontWeight:600}}>⚠ {vendaSubmitError}</td>
+                    <tr style={{background:"var(--t-bg-fffde7, #fffde7)"}}>
+                      <td colSpan={10} style={{padding:"2px 9px 8px",color:"var(--t-fg-c62828, #c62828)",fontSize:11,fontWeight:600}}>⚠ {vendaSubmitError}</td>
                     </tr>
                   )}
                   {filtradas.length===0 && !addingVenda && (
-                    <tr><td colSpan={10} style={{padding:"20px",textAlign:"center",color:"#bbb",fontSize:12}}>Nenhuma venda de {vendaCulturaTab} registrada ainda.</td></tr>
+                    <tr><td colSpan={10} style={{padding:"20px",textAlign:"center",color:"var(--t-fg-bbbbbb, #bbb)",fontSize:12}}>Nenhuma venda de {vendaCulturaTab} registrada ainda.</td></tr>
                   )}
                 </tbody>
               </table>
@@ -8145,25 +8211,25 @@ function App() {
               const cults = [...new Set(lista.flatMap(m=>Object.keys(m.porCult)))];
               let acum = 0;
               return (
-                <div data-recebimentos-mensais="1" style={{background:"#fff",borderRadius:10,marginTop:14,boxShadow:"0 1px 4px rgba(0,0,0,0.07)",overflow:"hidden"}}>
-                  <div style={{padding:"10px 14px",fontSize:13,fontWeight:800,color:"#2e7d32",borderBottom:"1px solid #eee"}}>💰 Recebimentos mês a mês <span style={{fontWeight:400,fontSize:11,color:"#888"}}>(todas as culturas, pela data de pagamento)</span></div>
+                <div data-recebimentos-mensais="1" style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,marginTop:14,boxShadow:"0 1px 4px rgba(0,0,0,0.07)",overflow:"hidden"}}>
+                  <div style={{padding:"10px 14px",fontSize:13,fontWeight:800,color:"var(--t-fg-2e7d32, #2e7d32)",borderBottom:"1px solid var(--t-bd-eeeeee, #eee)"}}>💰 Recebimentos mês a mês <span style={{fontWeight:400,fontSize:11,color:"var(--t-fg-888888, #888)"}}>(todas as culturas, pela data de pagamento)</span></div>
                   <div style={{overflowX:"auto"}}>
                     <table style={{width:"100%",borderCollapse:"collapse",fontSize:12,fontVariantNumeric:"tabular-nums"}}>
-                      <thead><tr style={{background:"#f1f8e9"}}>
-                        {["Mês",...cults,"Total do mês","Acumulado"].map(h=><th key={h} style={{padding:"6px 10px",textAlign:h==="Mês"?"left":"right",fontSize:10,letterSpacing:1,textTransform:"uppercase",color:"#2e7d32",whiteSpace:"nowrap"}}>{h}</th>)}
+                      <thead><tr style={{background:"var(--t-bg-f1f8e9, #f1f8e9)"}}>
+                        {["Mês",...cults,"Total do mês","Acumulado"].map(h=><th key={h} style={{padding:"6px 10px",textAlign:h==="Mês"?"left":"right",fontSize:10,letterSpacing:1,textTransform:"uppercase",color:"var(--t-fg-2e7d32, #2e7d32)",whiteSpace:"nowrap"}}>{h}</th>)}
                       </tr></thead>
                       <tbody>
                         {lista.map((m,i)=>{ acum += m.total; const passou = m.recebido >= m.total - 0.005; return (
-                          <tr key={m.k} style={{background:i%2?"#fafafa":"#fff",color:passou?"#9e9e9e":"inherit"}}>
+                          <tr key={m.k} style={{background:i%2?"var(--t-bg-fafafa, #fafafa)":"var(--t-bg-ffffff, #fff)",color:passou?"var(--t-fg-9e9e9e, #9e9e9e)":"inherit"}}>
                             <td style={{padding:"6px 10px",fontWeight:700,whiteSpace:"nowrap"}}>{rotuloVencimentoCompra(m.k)}{passou && <span style={{fontSize:10,marginLeft:6}}>✓ recebido</span>}</td>
                             {cults.map(c=><td key={c} style={{padding:"6px 10px",textAlign:"right",whiteSpace:"nowrap"}}>{m.porCult[c] ? fmt(m.porCult[c]) : ""}</td>)}
-                            <td style={{padding:"6px 10px",textAlign:"right",fontWeight:800,color:passou?"#9e9e9e":"#2e7d32",whiteSpace:"nowrap"}}>{fmt(m.total)}</td>
+                            <td style={{padding:"6px 10px",textAlign:"right",fontWeight:800,color:passou?"var(--t-fg-9e9e9e, #9e9e9e)":"var(--t-fg-2e7d32, #2e7d32)",whiteSpace:"nowrap"}}>{fmt(m.total)}</td>
                             <td style={{padding:"6px 10px",textAlign:"right",whiteSpace:"nowrap"}}>{fmt(acum)}</td>
                           </tr>); })}
                       </tbody>
                     </table>
                   </div>
-                  {semData.length>0 && <div style={{padding:"8px 14px",fontSize:11,color:"#6d4c41",background:"#fff8e1"}}>⚠ {semData.length} venda(s) sem data de pagamento que dê pra ler ficaram de fora: {semData.map(v=>`${v.cultura||""} ${v.comprador||""}`).join(" · ")}.</div>}
+                  {semData.length>0 && <div style={{padding:"8px 14px",fontSize:11,color:"var(--t-fg-6d4c41, #6d4c41)",background:"var(--t-bg-fff8e1, #fff8e1)"}}>⚠ {semData.length} venda(s) sem data de pagamento que dê pra ler ficaram de fora: {semData.map(v=>`${v.cultura||""} ${v.comprador||""}`).join(" · ")}.</div>}
                 </div>
               );
             })()}
@@ -8189,40 +8255,40 @@ function App() {
         return (
           <div style={{padding:"16px"}}>
             <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:12,marginBottom:14}}>
-              <div style={{background:"#fff",borderRadius:10,padding:14,boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
-                <div style={{fontSize:11,color:"#888"}}>Operações abertas</div>
+              <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,padding:14,boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
+                <div style={{fontSize:11,color:"var(--t-fg-888888, #888)"}}>Operações abertas</div>
                 <div style={{fontSize:18,fontWeight:800,color:cor}}>{abertas.length}</div>
               </div>
-              <div style={{background:"#fff",borderRadius:10,padding:14,boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
-                <div style={{fontSize:11,color:"#888"}}>Valor nocional (aberto)</div>
+              <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,padding:14,boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
+                <div style={{fontSize:11,color:"var(--t-fg-888888, #888)"}}>Valor nocional (aberto)</div>
                 <div style={{fontSize:18,fontWeight:800,color:cor}}>{fmt(valorNocionalAberto)}</div>
               </div>
-              <div style={{background:"#fff",borderRadius:10,padding:14,boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
-                <div style={{fontSize:11,color:"#888"}}>Prêmio total (pago/recebido)</div>
+              <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,padding:14,boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
+                <div style={{fontSize:11,color:"var(--t-fg-888888, #888)"}}>Prêmio total (pago/recebido)</div>
                 <div style={{fontSize:18,fontWeight:800,color:cor}}>{fmt(premioTotal)}</div>
               </div>
-              <div style={{background:"#fff",borderRadius:10,padding:14,boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
-                <div style={{fontSize:11,color:"#888"}}>Resultado realizado</div>
-                <div style={{fontSize:18,fontWeight:800,color:resultadoRealizado>=0?"#2e7d32":"#c62828"}}>{fmt(resultadoRealizado)}</div>
+              <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,padding:14,boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
+                <div style={{fontSize:11,color:"var(--t-fg-888888, #888)"}}>Resultado realizado</div>
+                <div style={{fontSize:18,fontWeight:800,color:resultadoRealizado>=0?"var(--t-fg-2e7d32, #2e7d32)":"var(--t-fg-c62828, #c62828)"}}>{fmt(resultadoRealizado)}</div>
               </div>
             </div>
 
             <div style={{display:"flex",gap:8,marginBottom:14,alignItems:"center",flexWrap:"wrap"}}>
-              <select value={financeiroFiltroTipo} onChange={e=>setFinanceiroFiltroTipo(e.target.value)} style={{padding:"6px 10px",border:"1px solid #ddd",borderRadius:6,fontSize:12}}>
+              <select value={financeiroFiltroTipo} onChange={e=>setFinanceiroFiltroTipo(e.target.value)} style={{padding:"6px 10px",border:"1px solid var(--t-bd-dddddd, #ddd)",borderRadius:6,fontSize:12}}>
                 {TIPOS.map(t=><option key={t}>{t}</option>)}
               </select>
-              <select value={financeiroFiltroStatus} onChange={e=>setFinanceiroFiltroStatus(e.target.value)} style={{padding:"6px 10px",border:"1px solid #ddd",borderRadius:6,fontSize:12}}>
+              <select value={financeiroFiltroStatus} onChange={e=>setFinanceiroFiltroStatus(e.target.value)} style={{padding:"6px 10px",border:"1px solid var(--t-bd-dddddd, #ddd)",borderRadius:6,fontSize:12}}>
                 {STATUS_OPTS.map(s=><option key={s}>{s}</option>)}
               </select>
               <button onClick={()=>{setFinanceiroSubmitError("");setAddingOperacao(a=>!a);}}
                 style={{padding:"6px 14px",background:"none",border:`1px dashed ${cor}`,color:cor,borderRadius:6,fontSize:11,cursor:"pointer"}}>+ Nova Operação</button>
             </div>
 
-            <div style={{background:"#fff",borderRadius:10,overflow:"hidden",boxShadow:"0 1px 4px rgba(0,0,0,0.07)"}}>
+            <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,overflow:"hidden",boxShadow:"0 1px 4px rgba(0,0,0,0.07)"}}>
               <div style={{overflowX:"auto"}}>
               <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
                 <thead>
-                  <tr style={{background:"#ede7f6"}}>
+                  <tr style={{background:"var(--t-bg-ede7f6, #ede7f6)"}}>
                     {["Tipo","Ativo","Contraparte","Data Entrada","Vencimento","Quantidade","Unid.","Strike 1","Strike 2","Strike 3","Prêmio","Data Saída","Preço Saída","Status","Resultado","Obs",""].map(h=>(
                       <th key={h} style={{padding:"7px 9px",textAlign:["Tipo","Ativo","Contraparte","Data Entrada","Vencimento","Unid.","Data Saída","Status","Obs"].includes(h)?"left":"right",color:cor,fontSize:10,letterSpacing:1,textTransform:"uppercase",borderBottom:"1px solid #0002",whiteSpace:"nowrap"}}>{h}</th>
                     ))}
@@ -8230,37 +8296,37 @@ function App() {
                 </thead>
                 <tbody>
                   {filtradas.map((o,i)=>(
-                    <tr key={o.id} style={{background:i%2===0?"#fff":"#fafafa"}}>
+                    <tr key={o.id} style={{background:i%2===0?"var(--t-bg-ffffff, #fff)":"var(--t-bg-fafafa, #fafafa)"}}>
                       <td style={{padding:"6px 9px",fontWeight:600}}><RecEditCell recKey={"op|"+o.id} field="tipo" value={o.tipo} onCommit={val=>updateRecordField(setFinanceiroRecords,o.id,"tipo",val)}/></td>
                       <td style={{padding:"6px 9px"}}><RecEditCell recKey={"op|"+o.id} field="ativo" value={o.ativo} onCommit={val=>updateRecordField(setFinanceiroRecords,o.id,"ativo",val)}/></td>
                       <td style={{padding:"6px 9px"}}><RecEditCell recKey={"op|"+o.id} field="contraparte" value={o.contraparte} onCommit={val=>updateRecordField(setFinanceiroRecords,o.id,"contraparte",val)}/></td>
-                      <td style={{padding:"6px 9px",color:"#888",fontSize:11}}><RecEditCell recKey={"op|"+o.id} field="data" value={o.data} onCommit={val=>updateRecordField(setFinanceiroRecords,o.id,"data",val)}/></td>
-                      <td style={{padding:"6px 9px",color:"#888",fontSize:11}}><RecEditCell recKey={"op|"+o.id} field="vencimento" value={o.vencimento} onCommit={val=>updateRecordField(setFinanceiroRecords,o.id,"vencimento",val)}/></td>
+                      <td style={{padding:"6px 9px",color:"var(--t-fg-888888, #888)",fontSize:11}}><RecEditCell recKey={"op|"+o.id} field="data" value={o.data} onCommit={val=>updateRecordField(setFinanceiroRecords,o.id,"data",val)}/></td>
+                      <td style={{padding:"6px 9px",color:"var(--t-fg-888888, #888)",fontSize:11}}><RecEditCell recKey={"op|"+o.id} field="vencimento" value={o.vencimento} onCommit={val=>updateRecordField(setFinanceiroRecords,o.id,"vencimento",val)}/></td>
                       <td style={{padding:"6px 9px",textAlign:"right"}}><RecEditCell recKey={"op|"+o.id} field="quantidade" type="number" align="right" value={fmtN(o.quantidade,2)} onCommit={val=>updateRecordField(setFinanceiroRecords,o.id,"quantidade",val,true)}/></td>
-                      <td style={{padding:"6px 9px",color:"#888"}}><RecEditCell recKey={"op|"+o.id} field="unidade" value={o.unidade} onCommit={val=>updateRecordField(setFinanceiroRecords,o.id,"unidade",val)}/></td>
+                      <td style={{padding:"6px 9px",color:"var(--t-fg-888888, #888)"}}><RecEditCell recKey={"op|"+o.id} field="unidade" value={o.unidade} onCommit={val=>updateRecordField(setFinanceiroRecords,o.id,"unidade",val)}/></td>
                       <td style={{padding:"6px 9px",textAlign:"right"}}><RecEditCell recKey={"op|"+o.id} field="preco" type="number" align="right" value={fmt(o.preco)} onCommit={val=>updateRecordField(setFinanceiroRecords,o.id,"preco",val,true)}/></td>
-                      <td style={{padding:"6px 9px",textAlign:"right",color:"#888"}}><RecEditCell recKey={"op|"+o.id} field="strike2" type="number" align="right" value={o.strike2?fmt(o.strike2):""} onCommit={val=>updateRecordField(setFinanceiroRecords,o.id,"strike2",val,true)}/></td>
-                      <td style={{padding:"6px 9px",textAlign:"right",color:"#888"}}><RecEditCell recKey={"op|"+o.id} field="strike3" type="number" align="right" value={o.strike3?fmt(o.strike3):""} onCommit={val=>updateRecordField(setFinanceiroRecords,o.id,"strike3",val,true)}/></td>
+                      <td style={{padding:"6px 9px",textAlign:"right",color:"var(--t-fg-888888, #888)"}}><RecEditCell recKey={"op|"+o.id} field="strike2" type="number" align="right" value={o.strike2?fmt(o.strike2):""} onCommit={val=>updateRecordField(setFinanceiroRecords,o.id,"strike2",val,true)}/></td>
+                      <td style={{padding:"6px 9px",textAlign:"right",color:"var(--t-fg-888888, #888)"}}><RecEditCell recKey={"op|"+o.id} field="strike3" type="number" align="right" value={o.strike3?fmt(o.strike3):""} onCommit={val=>updateRecordField(setFinanceiroRecords,o.id,"strike3",val,true)}/></td>
                       <td style={{padding:"6px 9px",textAlign:"right"}}><RecEditCell recKey={"op|"+o.id} field="premio" type="number" align="right" value={fmt(o.premio)} onCommit={val=>updateRecordField(setFinanceiroRecords,o.id,"premio",val,true)}/></td>
-                      <td style={{padding:"6px 9px",color:"#888",fontSize:11}}><RecEditCell recKey={"op|"+o.id} field="dataSaida" value={o.dataSaida} onCommit={val=>updateRecordField(setFinanceiroRecords,o.id,"dataSaida",val)}/></td>
-                      <td style={{padding:"6px 9px",textAlign:"right",color:"#888"}} title="Preencher recalcula o Resultado automaticamente"><RecEditCell recKey={"op|"+o.id} field="precoSaida" type="number" align="right" value={o.precoSaida?fmt(o.precoSaida):""} onCommit={val=>updatePrecoSaidaEComputar(o.id,val)}/></td>
+                      <td style={{padding:"6px 9px",color:"var(--t-fg-888888, #888)",fontSize:11}}><RecEditCell recKey={"op|"+o.id} field="dataSaida" value={o.dataSaida} onCommit={val=>updateRecordField(setFinanceiroRecords,o.id,"dataSaida",val)}/></td>
+                      <td style={{padding:"6px 9px",textAlign:"right",color:"var(--t-fg-888888, #888)"}} title="Preencher recalcula o Resultado automaticamente"><RecEditCell recKey={"op|"+o.id} field="precoSaida" type="number" align="right" value={o.precoSaida?fmt(o.precoSaida):""} onCommit={val=>updatePrecoSaidaEComputar(o.id,val)}/></td>
                       <td style={{padding:"6px 9px"}}>
-                        <select value={o.status} onChange={e=>updateRecordField(setFinanceiroRecords,o.id,"status",e.target.value)} style={{padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3,color:o.status==="Aberta"?"#1565C0":"#2e7d32",fontWeight:700}}>
+                        <select value={o.status} onChange={e=>updateRecordField(setFinanceiroRecords,o.id,"status",e.target.value)} style={{padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3,color:o.status==="Aberta"?"var(--t-fg-1565c0, #1565C0)":"var(--t-fg-2e7d32, #2e7d32)",fontWeight:700}}>
                           <option value="Aberta">Aberta</option>
                           <option value="Liquidada">Liquidada</option>
                         </select>
                       </td>
-                      <td style={{padding:"6px 9px",textAlign:"right",fontWeight:700,color:(o.resultado||0)>=0?"#2e7d32":"#c62828"}}><RecEditCell recKey={"op|"+o.id} field="resultado" type="number" align="right" value={fmt(o.resultado)} onCommit={val=>updateRecordField(setFinanceiroRecords,o.id,"resultado",val,true)}/></td>
-                      <td style={{padding:"6px 9px",color:"#aaa",fontSize:11}}><RecEditCell recKey={"op|"+o.id} field="obs" value={o.obs} onCommit={val=>updateRecordField(setFinanceiroRecords,o.id,"obs",val)}/></td>
+                      <td style={{padding:"6px 9px",textAlign:"right",fontWeight:700,color:(o.resultado||0)>=0?"var(--t-fg-2e7d32, #2e7d32)":"var(--t-fg-c62828, #c62828)"}}><RecEditCell recKey={"op|"+o.id} field="resultado" type="number" align="right" value={fmt(o.resultado)} onCommit={val=>updateRecordField(setFinanceiroRecords,o.id,"resultado",val,true)}/></td>
+                      <td style={{padding:"6px 9px",color:"var(--t-fg-aaaaaa, #aaa)",fontSize:11}}><RecEditCell recKey={"op|"+o.id} field="obs" value={o.obs} onCommit={val=>updateRecordField(setFinanceiroRecords,o.id,"obs",val)}/></td>
                       <td style={{padding:"6px 4px",textAlign:"center",whiteSpace:"nowrap"}}>
                         <button onClick={()=>{if(window.confirm("Remover operação?"))deleteRecord(setFinanceiroRecords,o.id);}} style={{background:"none",border:"none",cursor:"pointer",color:"#e57373",fontSize:14}}>✕</button>
                       </td>
                     </tr>
                   ))}
                   {addingOperacao && (
-                    <tr style={{background:"#fffde7"}}>
+                    <tr style={{background:"var(--t-bg-fffde7, #fffde7)"}}>
                       <td style={{padding:"5px 6px"}}>
-                        <select value={newOperacao.tipo} onChange={e=>setNewOperacao(p=>({...p,tipo:e.target.value,strike2:"",strike3:""}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3}}>
+                        <select value={newOperacao.tipo} onChange={e=>setNewOperacao(p=>({...p,tipo:e.target.value,strike2:"",strike3:""}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3}}>
                           <option value="NDF">NDF</option>
                           <option value="Put">Put</option>
                           <option value="Put Spread">Put Spread</option>
@@ -8272,41 +8338,41 @@ function App() {
                           <option value="Outro">Outro</option>
                         </select>
                       </td>
-                      <td style={{padding:"5px 6px"}}><input placeholder="Ativo (ex: Dólar, Soja CBOT)" value={newOperacao.ativo} onChange={e=>setNewOperacao(p=>({...p,ativo:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3}}/></td>
-                      <td style={{padding:"5px 6px"}}><input placeholder="Contraparte" value={newOperacao.contraparte} onChange={e=>setNewOperacao(p=>({...p,contraparte:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3}}/></td>
-                      <td style={{padding:"5px 6px"}}><input placeholder="Data Entrada" value={newOperacao.data} onChange={e=>setNewOperacao(p=>({...p,data:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3}}/></td>
-                      <td style={{padding:"5px 6px"}}><input placeholder="Vencimento" value={newOperacao.vencimento} onChange={e=>setNewOperacao(p=>({...p,vencimento:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3}}/></td>
-                      <td style={{padding:"5px 6px"}}><input placeholder="Quantidade" type="number" step="any" value={newOperacao.quantidade} onChange={e=>setNewOperacao(p=>({...p,quantidade:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3,textAlign:"right"}}/></td>
-                      <td style={{padding:"5px 6px"}}><input placeholder="Unid." value={newOperacao.unidade} onChange={e=>setNewOperacao(p=>({...p,unidade:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3}}/></td>
-                      <td style={{padding:"5px 6px"}}><input placeholder={(TIPO_N_STRIKES[newOperacao.tipo]||1)>1?"Strike 1":"Strike"} type="number" step="any" value={newOperacao.preco} onChange={e=>setNewOperacao(p=>({...p,preco:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3,textAlign:"right"}}/></td>
+                      <td style={{padding:"5px 6px"}}><input placeholder="Ativo (ex: Dólar, Soja CBOT)" value={newOperacao.ativo} onChange={e=>setNewOperacao(p=>({...p,ativo:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3}}/></td>
+                      <td style={{padding:"5px 6px"}}><input placeholder="Contraparte" value={newOperacao.contraparte} onChange={e=>setNewOperacao(p=>({...p,contraparte:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3}}/></td>
+                      <td style={{padding:"5px 6px"}}><input placeholder="Data Entrada" value={newOperacao.data} onChange={e=>setNewOperacao(p=>({...p,data:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3}}/></td>
+                      <td style={{padding:"5px 6px"}}><input placeholder="Vencimento" value={newOperacao.vencimento} onChange={e=>setNewOperacao(p=>({...p,vencimento:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3}}/></td>
+                      <td style={{padding:"5px 6px"}}><input placeholder="Quantidade" type="number" step="any" value={newOperacao.quantidade} onChange={e=>setNewOperacao(p=>({...p,quantidade:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3,textAlign:"right"}}/></td>
+                      <td style={{padding:"5px 6px"}}><input placeholder="Unid." value={newOperacao.unidade} onChange={e=>setNewOperacao(p=>({...p,unidade:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3}}/></td>
+                      <td style={{padding:"5px 6px"}}><input placeholder={(TIPO_N_STRIKES[newOperacao.tipo]||1)>1?"Strike 1":"Strike"} type="number" step="any" value={newOperacao.preco} onChange={e=>setNewOperacao(p=>({...p,preco:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3,textAlign:"right"}}/></td>
                       <td style={{padding:"5px 6px"}}>{(TIPO_N_STRIKES[newOperacao.tipo]||1)>=2 &&
-                        <input placeholder="Strike 2" type="number" step="any" value={newOperacao.strike2} onChange={e=>setNewOperacao(p=>({...p,strike2:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3,textAlign:"right"}}/>}</td>
+                        <input placeholder="Strike 2" type="number" step="any" value={newOperacao.strike2} onChange={e=>setNewOperacao(p=>({...p,strike2:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3,textAlign:"right"}}/>}</td>
                       <td style={{padding:"5px 6px"}}>{(TIPO_N_STRIKES[newOperacao.tipo]||1)>=3 &&
-                        <input placeholder="Strike 3" type="number" step="any" value={newOperacao.strike3} onChange={e=>setNewOperacao(p=>({...p,strike3:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3,textAlign:"right"}}/>}</td>
-                      <td style={{padding:"5px 6px"}}><input placeholder="Prêmio (− se pago)" type="number" step="any" value={newOperacao.premio} onChange={e=>setNewOperacao(p=>({...p,premio:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3,textAlign:"right"}}/></td>
-                      <td style={{padding:"5px 6px"}}><input placeholder="Data Saída" value={newOperacao.dataSaida} onChange={e=>setNewOperacao(p=>({...p,dataSaida:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3}}/></td>
-                      <td style={{padding:"5px 6px"}}><input placeholder="Preço Saída" title="Preencher calcula o Resultado automaticamente" type="number" step="any" value={newOperacao.precoSaida} onChange={e=>setNewOperacao(p=>({...p,precoSaida:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3,textAlign:"right"}}/></td>
+                        <input placeholder="Strike 3" type="number" step="any" value={newOperacao.strike3} onChange={e=>setNewOperacao(p=>({...p,strike3:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3,textAlign:"right"}}/>}</td>
+                      <td style={{padding:"5px 6px"}}><input placeholder="Prêmio (− se pago)" type="number" step="any" value={newOperacao.premio} onChange={e=>setNewOperacao(p=>({...p,premio:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3,textAlign:"right"}}/></td>
+                      <td style={{padding:"5px 6px"}}><input placeholder="Data Saída" value={newOperacao.dataSaida} onChange={e=>setNewOperacao(p=>({...p,dataSaida:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3}}/></td>
+                      <td style={{padding:"5px 6px"}}><input placeholder="Preço Saída" title="Preencher calcula o Resultado automaticamente" type="number" step="any" value={newOperacao.precoSaida} onChange={e=>setNewOperacao(p=>({...p,precoSaida:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3,textAlign:"right"}}/></td>
                       <td style={{padding:"5px 6px"}}>
-                        <select value={newOperacao.status} onChange={e=>setNewOperacao(p=>({...p,status:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3}}>
+                        <select value={newOperacao.status} onChange={e=>setNewOperacao(p=>({...p,status:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3}}>
                           <option value="Aberta">Aberta</option>
                           <option value="Liquidada">Liquidada</option>
                         </select>
                       </td>
-                      <td style={{padding:"5px 6px"}}><input placeholder="Resultado (auto se Preço Saída)" type="number" step="any" value={newOperacao.resultado} onChange={e=>setNewOperacao(p=>({...p,resultado:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3,textAlign:"right"}}/></td>
-                      <td style={{padding:"5px 6px"}}><input placeholder="Obs" value={newOperacao.obs} onChange={e=>setNewOperacao(p=>({...p,obs:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3}}/></td>
+                      <td style={{padding:"5px 6px"}}><input placeholder="Resultado (auto se Preço Saída)" type="number" step="any" value={newOperacao.resultado} onChange={e=>setNewOperacao(p=>({...p,resultado:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3,textAlign:"right"}}/></td>
+                      <td style={{padding:"5px 6px"}}><input placeholder="Obs" value={newOperacao.obs} onChange={e=>setNewOperacao(p=>({...p,obs:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3}}/></td>
                       <td style={{padding:"5px 6px"}}>
                         <button onClick={submitOperacao} style={{background:cor,color:"#fff",border:"none",borderRadius:4,padding:"3px 8px",cursor:"pointer",fontSize:12,marginRight:3}}>✓</button>
-                        <button onClick={()=>{setAddingOperacao(false);setFinanceiroSubmitError("");}} style={{background:"#eee",border:"none",borderRadius:4,padding:"3px 6px",cursor:"pointer",fontSize:12}}>✕</button>
+                        <button onClick={()=>{setAddingOperacao(false);setFinanceiroSubmitError("");}} style={{background:"var(--t-bg-eeeeee, #eee)",border:"none",borderRadius:4,padding:"3px 6px",cursor:"pointer",fontSize:12}}>✕</button>
                       </td>
                     </tr>
                   )}
                   {addingOperacao && financeiroSubmitError && (
-                    <tr style={{background:"#fffde7"}}>
-                      <td colSpan={17} style={{padding:"2px 9px 8px",color:"#c62828",fontSize:11,fontWeight:600}}>⚠ {financeiroSubmitError}</td>
+                    <tr style={{background:"var(--t-bg-fffde7, #fffde7)"}}>
+                      <td colSpan={17} style={{padding:"2px 9px 8px",color:"var(--t-fg-c62828, #c62828)",fontSize:11,fontWeight:600}}>⚠ {financeiroSubmitError}</td>
                     </tr>
                   )}
                   {filtradas.length===0 && !addingOperacao && (
-                    <tr><td colSpan={17} style={{padding:"20px",textAlign:"center",color:"#bbb",fontSize:12}}>Nenhuma operação financeira registrada ainda.</td></tr>
+                    <tr><td colSpan={17} style={{padding:"20px",textAlign:"center",color:"var(--t-fg-bbbbbb, #bbb)",fontSize:12}}>Nenhuma operação financeira registrada ainda.</td></tr>
                   )}
                 </tbody>
               </table>
@@ -8332,33 +8398,33 @@ function App() {
         if (!comissaoSafraSel) return (
           <div style={{padding:"16px"}}>
             <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:14}}>
-              <div style={{fontSize:13,color:"#555"}}>Gerente:</div>
+              <div style={{fontSize:13,color:"var(--t-fg-555555, #555)"}}>Gerente:</div>
               {editingGerenteNome ? (
                 <input autoFocus defaultValue={gerenteNome}
                   onBlur={e=>{renomearGerente(e.target.value);setEditingGerenteNome(false);}}
                   onKeyDown={e=>{if(e.key==="Enter")e.target.blur();if(e.key==="Escape")setEditingGerenteNome(false);}}
-                  style={{fontWeight:800,color:"#5d4037",border:"1px solid #8d6e63",borderRadius:5,padding:"2px 6px",fontSize:14}}/>
+                  style={{fontWeight:800,color:"var(--t-fg-5d4037, #5d4037)",border:"1px solid #8d6e63",borderRadius:5,padding:"2px 6px",fontSize:14}}/>
               ) : (<>
-                <span style={{fontWeight:800,color:"#5d4037",fontSize:14}}>{gerenteNome}</span>
-                <span onClick={()=>setEditingGerenteNome(true)} title="Renomear gerente" style={{cursor:"pointer",fontSize:12,color:"#999"}}>✏</span>
+                <span style={{fontWeight:800,color:"var(--t-fg-5d4037, #5d4037)",fontSize:14}}>{gerenteNome}</span>
+                <span onClick={()=>setEditingGerenteNome(true)} title="Renomear gerente" style={{cursor:"pointer",fontSize:12,color:"var(--t-fg-999999, #999)"}}>✏</span>
               </>)}
             </div>
 
             <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(220px,1fr))",gap:12,marginBottom:16}}>
               {comissaoSafrasList.map(s=>(
                 <div key={s.safra} onClick={()=>setComissaoSafraSel(s.safra)}
-                  style={{background:"#fff",borderRadius:10,padding:"16px",boxShadow:"0 1px 4px rgba(0,0,0,0.08)",cursor:"pointer",border:s.safra===safraAtiva?"2px solid #8d6e63":"1px solid transparent"}}>
+                  style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,padding:"16px",boxShadow:"0 1px 4px rgba(0,0,0,0.08)",cursor:"pointer",border:s.safra===safraAtiva?"2px solid #8d6e63":"1px solid transparent"}}>
                   <div style={{fontSize:26}}>🗂️</div>
-                  <div style={{fontWeight:700,fontSize:14,marginTop:6,color:"#1a3a1a"}}>Safra {s.safra}</div>
-                  <div style={{fontSize:11,color:"#888",marginTop:6}}>Comissão: {fmt(s.totalComissao)}</div>
-                  <div style={{fontSize:11,color:"#888"}}>Adiantado: {fmt(s.totalAdiant)}</div>
-                  <div style={{fontSize:14,fontWeight:800,marginTop:4,color:s.saldo>=0?"#2e7d32":"#c62828"}}>Saldo: {fmt(s.saldo)} {s.saldo>=0?"✓":"✗"}</div>
+                  <div style={{fontWeight:700,fontSize:14,marginTop:6,color:"var(--t-fg-1a3a1a, #1a3a1a)"}}>Safra {s.safra}</div>
+                  <div style={{fontSize:11,color:"var(--t-fg-888888, #888)",marginTop:6}}>Comissão: {fmt(s.totalComissao)}</div>
+                  <div style={{fontSize:11,color:"var(--t-fg-888888, #888)"}}>Adiantado: {fmt(s.totalAdiant)}</div>
+                  <div style={{fontSize:14,fontWeight:800,marginTop:4,color:s.saldo>=0?"var(--t-fg-2e7d32, #2e7d32)":"var(--t-fg-c62828, #c62828)"}}>Saldo: {fmt(s.saldo)} {s.saldo>=0?"✓":"✗"}</div>
                 </div>
               ))}
             </div>
-            <div style={{background:"#fff",borderRadius:10,padding:"14px 18px",display:"flex",gap:8,alignItems:"center",boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
+            <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,padding:"14px 18px",display:"flex",gap:8,alignItems:"center",boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
               <input placeholder="Nome da safra (ex: 26/27)" value={novaPastaNome} onChange={e=>setNovaPastaNome(e.target.value)}
-                style={{flex:1,padding:"7px 10px",fontSize:12,border:"1px solid #ccc",borderRadius:6}}/>
+                style={{flex:1,padding:"7px 10px",fontSize:12,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:6}}/>
               <button onClick={()=>{if(novaPastaNome.trim()){setComissaoSafraSel(novaPastaNome.trim());setNovaPastaNome("");}}}
                 disabled={!novaPastaNome.trim()}
                 style={{padding:"7px 14px",background:"#8d6e63",color:"#fff",border:"none",borderRadius:6,fontSize:12,cursor:"pointer",opacity:novaPastaNome.trim()?1:0.5}}>+ Nova pasta de safra</button>
@@ -8375,54 +8441,54 @@ function App() {
         return (
           <div style={{padding:"16px"}}>
             <div style={{display:"flex",alignItems:"center",gap:6,marginBottom:14,fontSize:13,flexWrap:"wrap"}}>
-              <span onClick={()=>setComissaoSafraSel(null)} style={{cursor:"pointer",fontWeight:600,color:"#8d6e63"}}>🤝 Comissões — {gerenteNome}</span>
-              <span style={{color:"#bbb"}}>›</span>
-              <span style={{fontWeight:800,color:"#8d6e63"}}>🗂️ Safra {comissaoSafraSel}</span>
+              <span onClick={()=>setComissaoSafraSel(null)} style={{cursor:"pointer",fontWeight:600,color:"var(--t-fg-8d6e63, #8d6e63)"}}>🤝 Comissões — {gerenteNome}</span>
+              <span style={{color:"var(--t-fg-bbbbbb, #bbb)"}}>›</span>
+              <span style={{fontWeight:800,color:"var(--t-fg-8d6e63, #8d6e63)"}}>🗂️ Safra {comissaoSafraSel}</span>
               <button data-proxima-safra-comissao="1" onClick={()=>abrirProximaSafraComissao(comissaoSafraSel)}
                 title="Fim de safra: abre a próxima com os mesmos produtos (quantidades zeradas) e leva o saldo devedor desta como adiantamento"
                 style={{marginLeft:"auto",padding:"6px 12px",background:"#8d6e63",color:"#fff",border:"none",borderRadius:6,fontSize:12,fontWeight:700,cursor:"pointer"}}>➕ Abrir próxima safra</button>
             </div>
 
-            <div style={{fontWeight:700,fontSize:13,color:"#5d4037",marginBottom:8,marginTop:4}}>Adiantamentos</div>
-            <div style={{background:"#fff",borderRadius:10,overflow:"hidden",boxShadow:"0 1px 4px rgba(0,0,0,0.07)",marginBottom:16}}>
+            <div style={{fontWeight:700,fontSize:13,color:"var(--t-fg-5d4037, #5d4037)",marginBottom:8,marginTop:4}}>Adiantamentos</div>
+            <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,overflow:"hidden",boxShadow:"0 1px 4px rgba(0,0,0,0.07)",marginBottom:16}}>
               <div style={{overflowX:"auto"}}>
               <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
                 <thead>
-                  <tr style={{background:"#efebe9"}}>
+                  <tr style={{background:"var(--t-bg-efebe9, #efebe9)"}}>
                     {["Data","Valor (R$)","Obs",""].map(h=>(
-                      <th key={h} style={{padding:"7px 9px",textAlign:h==="Valor (R$)"?"right":"left",color:"#5d4037",fontSize:10,letterSpacing:1,textTransform:"uppercase",borderBottom:"1px solid #0002",whiteSpace:"nowrap"}}>{h}</th>
+                      <th key={h} style={{padding:"7px 9px",textAlign:h==="Valor (R$)"?"right":"left",color:"var(--t-fg-5d4037, #5d4037)",fontSize:10,letterSpacing:1,textTransform:"uppercase",borderBottom:"1px solid #0002",whiteSpace:"nowrap"}}>{h}</th>
                     ))}
                   </tr>
                 </thead>
                 <tbody>
                   {adiants.map((a,i)=>(
-                    <tr key={a.id} style={{background:i%2===0?"#fff":"#fafafa"}}>
-                      <td style={{padding:"6px 9px",color:"#888",fontSize:11}}><RecEditCell recKey={"adiant|"+a.id} field="data" value={a.data} onCommit={val=>updateRecordField(setComissaoAdiant,a.id,"data",val)}/></td>
+                    <tr key={a.id} style={{background:i%2===0?"var(--t-bg-ffffff, #fff)":"var(--t-bg-fafafa, #fafafa)"}}>
+                      <td style={{padding:"6px 9px",color:"var(--t-fg-888888, #888)",fontSize:11}}><RecEditCell recKey={"adiant|"+a.id} field="data" value={a.data} onCommit={val=>updateRecordField(setComissaoAdiant,a.id,"data",val)}/></td>
                       <td style={{padding:"6px 9px",textAlign:"right"}}><RecEditCell recKey={"adiant|"+a.id} field="valor" type="number" align="right" value={fmt(a.valor)} onCommit={val=>updateRecordField(setComissaoAdiant,a.id,"valor",val,true)}/></td>
-                      <td style={{padding:"6px 9px",color:"#aaa",fontSize:11}}><RecEditCell recKey={"adiant|"+a.id} field="obs" value={a.obs} onCommit={val=>updateRecordField(setComissaoAdiant,a.id,"obs",val)}/></td>
+                      <td style={{padding:"6px 9px",color:"var(--t-fg-aaaaaa, #aaa)",fontSize:11}}><RecEditCell recKey={"adiant|"+a.id} field="obs" value={a.obs} onCommit={val=>updateRecordField(setComissaoAdiant,a.id,"obs",val)}/></td>
                       <td style={{padding:"6px 4px",textAlign:"center"}}>
                         <button onClick={()=>{if(window.confirm("Remover adiantamento?"))deleteRecord(setComissaoAdiant,a.id);}} style={{background:"none",border:"none",cursor:"pointer",color:"#e57373",fontSize:14}}>✕</button>
                       </td>
                     </tr>
                   ))}
                   {addingAdiant && (
-                    <tr style={{background:"#fffde7"}}>
-                      <td style={{padding:"5px 6px"}}><input placeholder="Data" value={newAdiant.data} onChange={e=>setNewAdiant(p=>({...p,data:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3}}/></td>
-                      <td style={{padding:"5px 6px"}}><input placeholder="Valor" type="number" step="any" value={newAdiant.valor} onChange={e=>setNewAdiant(p=>({...p,valor:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3,textAlign:"right"}}/></td>
-                      <td style={{padding:"5px 6px"}}><input placeholder="Obs" value={newAdiant.obs} onChange={e=>setNewAdiant(p=>({...p,obs:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3}}/></td>
+                    <tr style={{background:"var(--t-bg-fffde7, #fffde7)"}}>
+                      <td style={{padding:"5px 6px"}}><input placeholder="Data" value={newAdiant.data} onChange={e=>setNewAdiant(p=>({...p,data:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3}}/></td>
+                      <td style={{padding:"5px 6px"}}><input placeholder="Valor" type="number" step="any" value={newAdiant.valor} onChange={e=>setNewAdiant(p=>({...p,valor:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3,textAlign:"right"}}/></td>
+                      <td style={{padding:"5px 6px"}}><input placeholder="Obs" value={newAdiant.obs} onChange={e=>setNewAdiant(p=>({...p,obs:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3}}/></td>
                       <td style={{padding:"5px 6px"}}>
                         <button onClick={submitAdiant} style={{background:"#8d6e63",color:"#fff",border:"none",borderRadius:4,padding:"3px 8px",cursor:"pointer",fontSize:12,marginRight:3}}>✓</button>
-                        <button onClick={()=>{setAddingAdiant(false);setComissaoSubmitError("");}} style={{background:"#eee",border:"none",borderRadius:4,padding:"3px 6px",cursor:"pointer",fontSize:12}}>✕</button>
+                        <button onClick={()=>{setAddingAdiant(false);setComissaoSubmitError("");}} style={{background:"var(--t-bg-eeeeee, #eee)",border:"none",borderRadius:4,padding:"3px 6px",cursor:"pointer",fontSize:12}}>✕</button>
                       </td>
                     </tr>
                   )}
                   {addingAdiant && comissaoSubmitError && (
-                    <tr style={{background:"#fffde7"}}><td colSpan={4} style={{padding:"2px 9px 8px",color:"#c62828",fontSize:11,fontWeight:600}}>⚠ {comissaoSubmitError}</td></tr>
+                    <tr style={{background:"var(--t-bg-fffde7, #fffde7)"}}><td colSpan={4} style={{padding:"2px 9px 8px",color:"var(--t-fg-c62828, #c62828)",fontSize:11,fontWeight:600}}>⚠ {comissaoSubmitError}</td></tr>
                   )}
                   {adiants.length===0 && !addingAdiant && (
-                    <tr><td colSpan={4} style={{padding:"16px",textAlign:"center",color:"#bbb",fontSize:12}}>Nenhum adiantamento registrado.</td></tr>
+                    <tr><td colSpan={4} style={{padding:"16px",textAlign:"center",color:"var(--t-fg-bbbbbb, #bbb)",fontSize:12}}>Nenhum adiantamento registrado.</td></tr>
                   )}
-                  <tr style={{background:"#efebe9",fontWeight:800}}>
+                  <tr style={{background:"var(--t-bg-efebe9, #efebe9)",fontWeight:800}}>
                     <td style={{padding:"7px 9px"}}>TOTAL ADIANTAMENTOS</td>
                     <td style={{padding:"7px 9px",textAlign:"right"}}>{fmt(totalAdiant)}</td>
                     <td colSpan={2}/>
@@ -8431,66 +8497,66 @@ function App() {
               </table>
               </div>
               <div style={{padding:"8px 12px"}}>
-                <button onClick={()=>{setAddingAdiant(a=>!a);setComissaoSubmitError("");}} style={{padding:"6px 14px",background:"none",border:"1px dashed #8d6e63",color:"#8d6e63",borderRadius:6,fontSize:11,cursor:"pointer"}}>+ Adiantamento</button>
+                <button onClick={()=>{setAddingAdiant(a=>!a);setComissaoSubmitError("");}} style={{padding:"6px 14px",background:"none",border:"1px dashed #8d6e63",color:"var(--t-fg-8d6e63, #8d6e63)",borderRadius:6,fontSize:11,cursor:"pointer"}}>+ Adiantamento</button>
               </div>
             </div>
 
-            <div style={{fontWeight:700,fontSize:13,color:"#5d4037",marginBottom:8}}>Comissões</div>
-            <div style={{background:"#fff",borderRadius:10,overflow:"hidden",boxShadow:"0 1px 4px rgba(0,0,0,0.07)",marginBottom:16}}>
+            <div style={{fontWeight:700,fontSize:13,color:"var(--t-fg-5d4037, #5d4037)",marginBottom:8}}>Comissões</div>
+            <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,overflow:"hidden",boxShadow:"0 1px 4px rgba(0,0,0,0.07)",marginBottom:16}}>
               <div style={{overflowX:"auto"}}>
               <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
                 <thead>
-                  <tr style={{background:"#efebe9"}}>
+                  <tr style={{background:"var(--t-bg-efebe9, #efebe9)"}}>
                     {["Produto","Qtd (sc)","Preço Unit. (R$)","Total (R$)","Obs",""].map(h=>(
-                      <th key={h} style={{padding:"7px 9px",textAlign:h==="Produto"||h==="Obs"?"left":"right",color:"#5d4037",fontSize:10,letterSpacing:1,textTransform:"uppercase",borderBottom:"1px solid #0002",whiteSpace:"nowrap"}}>{h}</th>
+                      <th key={h} style={{padding:"7px 9px",textAlign:h==="Produto"||h==="Obs"?"left":"right",color:"var(--t-fg-5d4037, #5d4037)",fontSize:10,letterSpacing:1,textTransform:"uppercase",borderBottom:"1px solid #0002",whiteSpace:"nowrap"}}>{h}</th>
                     ))}
                   </tr>
                 </thead>
                 <tbody>
                   {items.map((c,i)=>(
-                    <tr key={c.id} style={{background:i%2===0?"#fff":"#fafafa"}}>
+                    <tr key={c.id} style={{background:i%2===0?"var(--t-bg-ffffff, #fff)":"var(--t-bg-fafafa, #fafafa)"}}>
                       <td style={{padding:"6px 9px",fontWeight:600}}><RecEditCell recKey={"com|"+c.id} field="produto" value={c.produto} onCommit={val=>updateRecordField(setComissaoRecords,c.id,"produto",val)}/></td>
-                      <td style={{padding:"6px 9px",textAlign:"right",color:"#888"}}><RecEditCell recKey={"com|"+c.id} field="qtd" type="number" align="right" value={c.qtd?fmtN(c.qtd,2):""} onCommit={val=>updateComissaoQtdPreco(c.id,"qtd",val)}/></td>
-                      <td style={{padding:"6px 9px",textAlign:"right",color:"#888"}}><RecEditCell recKey={"com|"+c.id} field="precoUnit" type="number" align="right" value={c.precoUnit?fmt(c.precoUnit):""} onCommit={val=>updateComissaoQtdPreco(c.id,"precoUnit",val)}/></td>
-                      <td style={{padding:"6px 9px",textAlign:"right",fontWeight:700,color:"#5d4037"}}><RecEditCell recKey={"com|"+c.id} field="total" type="number" align="right" value={fmt(c.total)} onCommit={val=>updateRecordField(setComissaoRecords,c.id,"total",val,true)}/></td>
-                      <td style={{padding:"6px 9px",color:"#aaa",fontSize:11}}><RecEditCell recKey={"com|"+c.id} field="obs" value={c.obs} onCommit={val=>updateRecordField(setComissaoRecords,c.id,"obs",val)}/></td>
+                      <td style={{padding:"6px 9px",textAlign:"right",color:"var(--t-fg-888888, #888)"}}><RecEditCell recKey={"com|"+c.id} field="qtd" type="number" align="right" value={c.qtd?fmtN(c.qtd,2):""} onCommit={val=>updateComissaoQtdPreco(c.id,"qtd",val)}/></td>
+                      <td style={{padding:"6px 9px",textAlign:"right",color:"var(--t-fg-888888, #888)"}}><RecEditCell recKey={"com|"+c.id} field="precoUnit" type="number" align="right" value={c.precoUnit?fmt(c.precoUnit):""} onCommit={val=>updateComissaoQtdPreco(c.id,"precoUnit",val)}/></td>
+                      <td style={{padding:"6px 9px",textAlign:"right",fontWeight:700,color:"var(--t-fg-5d4037, #5d4037)"}}><RecEditCell recKey={"com|"+c.id} field="total" type="number" align="right" value={fmt(c.total)} onCommit={val=>updateRecordField(setComissaoRecords,c.id,"total",val,true)}/></td>
+                      <td style={{padding:"6px 9px",color:"var(--t-fg-aaaaaa, #aaa)",fontSize:11}}><RecEditCell recKey={"com|"+c.id} field="obs" value={c.obs} onCommit={val=>updateRecordField(setComissaoRecords,c.id,"obs",val)}/></td>
                       <td style={{padding:"6px 4px",textAlign:"center"}}>
                         <button onClick={()=>{if(window.confirm("Remover comissão?"))deleteRecord(setComissaoRecords,c.id);}} style={{background:"none",border:"none",cursor:"pointer",color:"#e57373",fontSize:14}}>✕</button>
                       </td>
                     </tr>
                   ))}
                   {addingComissaoItem && (
-                    <tr style={{background:"#fffde7"}}>
-                      <td style={{padding:"5px 6px"}}><input placeholder="Produto" value={newComissaoItem.produto} onChange={e=>setNewComissaoItem(p=>({...p,produto:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3}}/></td>
+                    <tr style={{background:"var(--t-bg-fffde7, #fffde7)"}}>
+                      <td style={{padding:"5px 6px"}}><input placeholder="Produto" value={newComissaoItem.produto} onChange={e=>setNewComissaoItem(p=>({...p,produto:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3}}/></td>
                       <td style={{padding:"5px 6px"}}><input placeholder="Qtd" type="text" inputMode="decimal" value={newComissaoItem.qtd} onChange={e=>{
                         const qtd = e.target.value;
                         setNewComissaoItem(p=>{
                           const q = parseNumBR(qtd)||0, pu = parseNumBR(p.precoUnit)||0;
                           return {...p, qtd, total: (q>0 && pu>0) ? (q*pu).toFixed(2).replace(".",",") : p.total};
                         });
-                      }} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3,textAlign:"right"}}/></td>
+                      }} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3,textAlign:"right"}}/></td>
                       <td style={{padding:"5px 6px"}}><input placeholder="Preço Unit." type="text" inputMode="decimal" value={newComissaoItem.precoUnit} onChange={e=>{
                         const precoUnit = e.target.value;
                         setNewComissaoItem(p=>{
                           const q = parseNumBR(p.qtd)||0, pu = parseNumBR(precoUnit)||0;
                           return {...p, precoUnit, total: (q>0 && pu>0) ? (q*pu).toFixed(2).replace(".",",") : p.total};
                         });
-                      }} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3,textAlign:"right"}}/></td>
-                      <td style={{padding:"5px 6px"}}><input placeholder="Total (se não tiver Qtd/Preço)" type="text" inputMode="decimal" value={newComissaoItem.total} onChange={e=>setNewComissaoItem(p=>({...p,total:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3,textAlign:"right"}}/></td>
-                      <td style={{padding:"5px 6px"}}><input placeholder="Obs" value={newComissaoItem.obs} onChange={e=>setNewComissaoItem(p=>({...p,obs:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3}}/></td>
+                      }} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3,textAlign:"right"}}/></td>
+                      <td style={{padding:"5px 6px"}}><input placeholder="Total (se não tiver Qtd/Preço)" type="text" inputMode="decimal" value={newComissaoItem.total} onChange={e=>setNewComissaoItem(p=>({...p,total:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3,textAlign:"right"}}/></td>
+                      <td style={{padding:"5px 6px"}}><input placeholder="Obs" value={newComissaoItem.obs} onChange={e=>setNewComissaoItem(p=>({...p,obs:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3}}/></td>
                       <td style={{padding:"5px 6px"}}>
                         <button onClick={submitComissaoItem} style={{background:"#8d6e63",color:"#fff",border:"none",borderRadius:4,padding:"3px 8px",cursor:"pointer",fontSize:12,marginRight:3}}>✓</button>
-                        <button onClick={()=>{setAddingComissaoItem(false);setComissaoSubmitError("");}} style={{background:"#eee",border:"none",borderRadius:4,padding:"3px 6px",cursor:"pointer",fontSize:12}}>✕</button>
+                        <button onClick={()=>{setAddingComissaoItem(false);setComissaoSubmitError("");}} style={{background:"var(--t-bg-eeeeee, #eee)",border:"none",borderRadius:4,padding:"3px 6px",cursor:"pointer",fontSize:12}}>✕</button>
                       </td>
                     </tr>
                   )}
                   {addingComissaoItem && comissaoSubmitError && (
-                    <tr style={{background:"#fffde7"}}><td colSpan={6} style={{padding:"2px 9px 8px",color:"#c62828",fontSize:11,fontWeight:600}}>⚠ {comissaoSubmitError}</td></tr>
+                    <tr style={{background:"var(--t-bg-fffde7, #fffde7)"}}><td colSpan={6} style={{padding:"2px 9px 8px",color:"var(--t-fg-c62828, #c62828)",fontSize:11,fontWeight:600}}>⚠ {comissaoSubmitError}</td></tr>
                   )}
                   {items.length===0 && !addingComissaoItem && (
-                    <tr><td colSpan={6} style={{padding:"16px",textAlign:"center",color:"#bbb",fontSize:12}}>Nenhuma comissão registrada.</td></tr>
+                    <tr><td colSpan={6} style={{padding:"16px",textAlign:"center",color:"var(--t-fg-bbbbbb, #bbb)",fontSize:12}}>Nenhuma comissão registrada.</td></tr>
                   )}
-                  <tr style={{background:"#efebe9",fontWeight:800}}>
+                  <tr style={{background:"var(--t-bg-efebe9, #efebe9)",fontWeight:800}}>
                     <td colSpan={3} style={{padding:"7px 9px"}}>TOTAL COMISSÕES</td>
                     <td style={{padding:"7px 9px",textAlign:"right"}}>{fmt(totalComissao)}</td>
                     <td colSpan={2}/>
@@ -8499,17 +8565,17 @@ function App() {
               </table>
               </div>
               <div style={{padding:"8px 12px"}}>
-                <button onClick={()=>{setAddingComissaoItem(a=>!a);setComissaoSubmitError("");}} style={{padding:"6px 14px",background:"none",border:"1px dashed #8d6e63",color:"#8d6e63",borderRadius:6,fontSize:11,cursor:"pointer"}}>+ Comissão</button>
+                <button onClick={()=>{setAddingComissaoItem(a=>!a);setComissaoSubmitError("");}} style={{padding:"6px 14px",background:"none",border:"1px dashed #8d6e63",color:"var(--t-fg-8d6e63, #8d6e63)",borderRadius:6,fontSize:11,cursor:"pointer"}}>+ Comissão</button>
               </div>
             </div>
 
-            <div style={{background:"#fff",borderRadius:10,padding:"16px 18px",boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
-              <div style={{fontWeight:700,fontSize:13,color:"#5d4037",marginBottom:10}}>Apuração do saldo</div>
+            <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,padding:"16px 18px",boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
+              <div style={{fontWeight:700,fontSize:13,color:"var(--t-fg-5d4037, #5d4037)",marginBottom:10}}>Apuração do saldo</div>
               <div style={{display:"flex",justifyContent:"space-between",fontSize:13,padding:"4px 0"}}><span>(+) Total Comissões</span><span style={{fontWeight:700}}>{fmt(totalComissao)}</span></div>
               <div style={{display:"flex",justifyContent:"space-between",fontSize:13,padding:"4px 0"}}><span>(−) Total Adiantamentos</span><span style={{fontWeight:700}}>{fmt(totalAdiant)}</span></div>
-              <div style={{borderTop:"1px solid #eee",marginTop:6,paddingTop:8,display:"flex",justifyContent:"space-between",fontSize:15}}>
+              <div style={{borderTop:"1px solid var(--t-bd-eeeeee, #eee)",marginTop:6,paddingTop:8,display:"flex",justifyContent:"space-between",fontSize:15}}>
                 <span style={{fontWeight:800}}>SALDO FINAL</span>
-                <span style={{fontWeight:800,color:saldo>=0?"#2e7d32":"#c62828"}}>{fmt(saldo)} {saldo>=0?"✓":"✗"}</span>
+                <span style={{fontWeight:800,color:saldo>=0?"var(--t-fg-2e7d32, #2e7d32)":"var(--t-fg-c62828, #c62828)"}}>{fmt(saldo)} {saldo>=0?"✓":"✗"}</span>
               </div>
             </div>
           </div>
@@ -8537,22 +8603,22 @@ function App() {
 
         if (!chuvaSafraSel) return (
           <div style={{padding:"16px"}}>
-            <div style={{fontSize:12,color:"#888",marginBottom:12}}>Safra agrícola: agosto a julho do ano seguinte.</div>
+            <div style={{fontSize:12,color:"var(--t-fg-888888, #888)",marginBottom:12}}>Safra agrícola: agosto a julho do ano seguinte.</div>
             <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(220px,1fr))",gap:12,marginBottom:16}}>
               {chuvaSafrasList.map(s=>(
                 <div key={s.safra} onClick={()=>setChuvaSafraSel(s.safra)}
-                  style={{background:"#fff",borderRadius:10,padding:"16px",boxShadow:"0 1px 4px rgba(0,0,0,0.08)",cursor:"pointer",border:s.safra===safraAtiva?"2px solid #0288D1":"1px solid transparent"}}>
+                  style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,padding:"16px",boxShadow:"0 1px 4px rgba(0,0,0,0.08)",cursor:"pointer",border:s.safra===safraAtiva?"2px solid #0288D1":"1px solid transparent"}}>
                   <div style={{fontSize:26}}>🌧️</div>
-                  <div style={{fontWeight:700,fontSize:14,marginTop:6,color:"#1a3a1a"}}>Safra {s.safra}</div>
-                  <div style={{fontSize:11,color:"#888",marginTop:6}}>{s.count} lançamento{s.count===1?"":"s"} · {s.lotes} lote{s.lotes===1?"":"s"}</div>
-                  <div style={{fontSize:14,fontWeight:800,marginTop:4,color:"#0288D1"}}>{fmtN(s.media,1)} mm</div>
-                  <div style={{fontSize:9,color:"#aaa"}}>média entre os lotes</div>
+                  <div style={{fontWeight:700,fontSize:14,marginTop:6,color:"var(--t-fg-1a3a1a, #1a3a1a)"}}>Safra {s.safra}</div>
+                  <div style={{fontSize:11,color:"var(--t-fg-888888, #888)",marginTop:6}}>{s.count} lançamento{s.count===1?"":"s"} · {s.lotes} lote{s.lotes===1?"":"s"}</div>
+                  <div style={{fontSize:14,fontWeight:800,marginTop:4,color:"var(--t-fg-0288d1, #0288D1)"}}>{fmtN(s.media,1)} mm</div>
+                  <div style={{fontSize:9,color:"var(--t-fg-aaaaaa, #aaa)"}}>média entre os lotes</div>
                 </div>
               ))}
             </div>
-            <div style={{background:"#fff",borderRadius:10,padding:"14px 18px",display:"flex",gap:8,alignItems:"center",boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
+            <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,padding:"14px 18px",display:"flex",gap:8,alignItems:"center",boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
               <input placeholder="Nome da safra (ex: 26/27)" value={novaPastaNome} onChange={e=>setNovaPastaNome(e.target.value)}
-                style={{flex:1,padding:"7px 10px",fontSize:12,border:"1px solid #ccc",borderRadius:6}}/>
+                style={{flex:1,padding:"7px 10px",fontSize:12,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:6}}/>
               <button onClick={()=>{if(novaPastaNome.trim()){setChuvaSafraSel(novaPastaNome.trim());setNovaPastaNome("");}}}
                 disabled={!novaPastaNome.trim()}
                 style={{padding:"7px 14px",background:"#0288D1",color:"#fff",border:"none",borderRadius:6,fontSize:12,cursor:"pointer",opacity:novaPastaNome.trim()?1:0.5}}>+ Nova pasta de safra</button>
@@ -8645,19 +8711,19 @@ function App() {
             { enableHighAccuracy:false, timeout:15000 });
         };
         const maxSemanaLua = analiseLua ? Math.max(1, ...analiseLua.semanas.map(s=>Math.max(s.media, s.previsto||0))) : 1;
-        const corFase = f => "#" + (COR_FASE_LUA[f] || "555555");
+        const corFase = f => tc("#" + (COR_FASE_LUA[f] || "555555"), "fg");
 
         return (
           <div style={{padding:"16px"}}>
             <div style={{display:"flex",alignItems:"center",gap:6,marginBottom:14,fontSize:13,flexWrap:"wrap"}}>
-              <span onClick={()=>setChuvaSafraSel(null)} style={{cursor:"pointer",fontWeight:600,color:"#0288D1"}}>🌧️ Pluviometria</span>
-              <span style={{color:"#bbb"}}>›</span>
-              <span style={{fontWeight:800,color:"#0288D1"}}>Safra {chuvaSafraSel}</span>
+              <span onClick={()=>setChuvaSafraSel(null)} style={{cursor:"pointer",fontWeight:600,color:"var(--t-fg-0288d1, #0288D1)"}}>🌧️ Pluviometria</span>
+              <span style={{color:"var(--t-fg-bbbbbb, #bbb)"}}>›</span>
+              <span style={{fontWeight:800,color:"var(--t-fg-0288d1, #0288D1)"}}>Safra {chuvaSafraSel}</span>
             </div>
 
-            <div data-chuva-voz style={{background:"#fff",borderRadius:10,padding:"12px 16px",boxShadow:"0 1px 4px rgba(0,0,0,0.08)",marginBottom:14,border:"1px solid #b3e5fc"}}>
+            <div data-chuva-voz style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,padding:"12px 16px",boxShadow:"0 1px 4px rgba(0,0,0,0.08)",marginBottom:14,border:"1px solid var(--t-bd-b3e5fc, #b3e5fc)"}}>
               <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",marginBottom:6}}>
-                <div style={{fontWeight:700,fontSize:13,color:"#0277bd",flex:"1 1 auto"}}>Lançar chuva</div>
+                <div style={{fontWeight:700,fontSize:13,color:"var(--t-fg-0277bd, #0277bd)",flex:"1 1 auto"}}>Lançar chuva</div>
                 {SpeechRec && (
                   <button data-voz-falar onClick={vozOuvindo ? pararDeOuvir : comecarAOuvir} title={vozOuvindo ? "Parar" : "Falar"}
                     style={{width:40,height:40,background:vozOuvindo?"#c62828":"#0288D1",color:"#fff",border:"none",borderRadius:"50%",fontSize:18,cursor:"pointer",lineHeight:1}}>
@@ -8666,35 +8732,35 @@ function App() {
               </div>
               <textarea data-voz-texto value={vozTexto} onChange={e=>{setVozTexto(e.target.value);setVozPrevia(null);}} rows={2}
                 placeholder="Dia 28, lote 11 15 mm, lote 13 12…"
-                style={{width:"100%",boxSizing:"border-box",padding:"8px 10px",fontSize:12,border:"1px solid #ccc",borderRadius:6,resize:"vertical",fontFamily:"inherit"}}/>
+                style={{width:"100%",boxSizing:"border-box",padding:"8px 10px",fontSize:12,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:6,resize:"vertical",fontFamily:"inherit"}}/>
               <div style={{display:"flex",gap:8,alignItems:"center",marginTop:6,flexWrap:"wrap"}}>
                 <button data-voz-ler onClick={lerVoz} disabled={!vozTexto.trim()}
-                  style={{padding:"6px 14px",background:"#fff",border:"1px solid #0288D1",color:"#0288D1",borderRadius:6,fontSize:12,cursor:"pointer",fontWeight:600,opacity:vozTexto.trim()?1:0.5}}>Conferir</button>
+                  style={{padding:"6px 14px",background:"var(--t-bg-ffffff, #fff)",border:"1px solid #0288D1",color:"var(--t-fg-0288d1, #0288D1)",borderRadius:6,fontSize:12,cursor:"pointer",fontWeight:600,opacity:vozTexto.trim()?1:0.5}}>Conferir</button>
               </div>
-              {vozMsg && <div style={{fontSize:11,color:vozMsg.startsWith("✓")?"#2e7d32":"#c62828",marginTop:6,fontWeight:600}}>{vozMsg}</div>}
+              {vozMsg && <div style={{fontSize:11,color:vozMsg.startsWith("✓")?"var(--t-fg-2e7d32, #2e7d32)":"var(--t-fg-c62828, #c62828)",marginTop:6,fontWeight:600}}>{vozMsg}</div>}
               {vozPrevia && (
                 <div data-voz-previa style={{marginTop:10}}>
-                  {vozPrevia.avisos.map((a,i)=><div key={i} style={{fontSize:11,color:"#E65100",marginBottom:4}}>⚠ {a}</div>)}
+                  {vozPrevia.avisos.map((a,i)=><div key={i} style={{fontSize:11,color:"var(--t-fg-e65100, #E65100)",marginBottom:4}}>⚠ {a}</div>)}
                   {vozPrevia.itens.length===0 ? (
-                    <div style={{fontSize:12,color:"#c62828"}}>Não achei nenhuma chuva no texto. Fale o lote e os milímetros, ex: "lote 11 15 milímetros".</div>
+                    <div style={{fontSize:12,color:"var(--t-fg-c62828, #c62828)"}}>Não achei nenhuma chuva no texto. Fale o lote e os milímetros, ex: "lote 11 15 milímetros".</div>
                   ) : (
                     <>
                       <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
-                        <thead><tr style={{background:"#e1f5fe"}}>
-                          {["","Data","Lote","Mm",""].map((h,i)=><th key={i} style={{padding:"5px 6px",textAlign:i===3?"right":"left",color:"#0277bd",fontSize:10,textTransform:"uppercase"}}>{h}</th>)}
+                        <thead><tr style={{background:"var(--t-bg-e1f5fe, #e1f5fe)"}}>
+                          {["","Data","Lote","Mm",""].map((h,i)=><th key={i} style={{padding:"5px 6px",textAlign:i===3?"right":"left",color:"var(--t-fg-0277bd, #0277bd)",fontSize:10,textTransform:"uppercase"}}>{h}</th>)}
                         </tr></thead>
                         <tbody>
                           {vozPrevia.itens.map((it,i)=>(
-                            <tr key={i} style={{borderTop:"1px solid #eee",opacity:it.incluir?1:0.5}}>
+                            <tr key={i} style={{borderTop:"1px solid var(--t-bd-eeeeee, #eee)",opacity:it.incluir?1:0.5}}>
                               <td style={{padding:"4px 6px"}}><input type="checkbox" checked={it.incluir} onChange={e=>mudarItemVoz(i,{incluir:e.target.checked})}/></td>
-                              <td style={{padding:"4px 6px"}}><input value={it.data} onChange={e=>mudarItemVoz(i,{data:e.target.value})} style={{width:92,padding:"3px 5px",fontSize:12,border:"1px solid #ddd",borderRadius:4}}/></td>
+                              <td style={{padding:"4px 6px"}}><input value={it.data} onChange={e=>mudarItemVoz(i,{data:e.target.value})} style={{width:92,padding:"3px 5px",fontSize:12,border:"1px solid var(--t-bd-dddddd, #ddd)",borderRadius:4}}/></td>
                               <td style={{padding:"4px 6px"}}>
-                                <select value={it.lote} onChange={e=>mudarItemVoz(i,{lote:e.target.value})} style={{padding:"3px 4px",fontSize:12,border:"1px solid #ddd",borderRadius:4}}>
+                                <select value={it.lote} onChange={e=>mudarItemVoz(i,{lote:e.target.value})} style={{padding:"3px 4px",fontSize:12,border:"1px solid var(--t-bd-dddddd, #ddd)",borderRadius:4}}>
                                   {Array.from(new Set([...lotesExistentes, it.lote])).map(l=><option key={l} value={l}>{l}</option>)}
                                 </select>
                               </td>
-                              <td style={{padding:"4px 6px",textAlign:"right"}}><input inputMode="decimal" value={it.mm} onChange={e=>mudarItemVoz(i,{mm:e.target.value})} style={{width:60,padding:"3px 5px",fontSize:12,border:"1px solid #ddd",borderRadius:4,textAlign:"right"}}/></td>
-                              <td style={{padding:"4px 6px",fontSize:10,color:"#E65100"}}>{it.jaTem ? `já lançado: ${fmtN(it.jaTem,1)} mm` : ""}</td>
+                              <td style={{padding:"4px 6px",textAlign:"right"}}><input inputMode="decimal" value={it.mm} onChange={e=>mudarItemVoz(i,{mm:e.target.value})} style={{width:60,padding:"3px 5px",fontSize:12,border:"1px solid var(--t-bd-dddddd, #ddd)",borderRadius:4,textAlign:"right"}}/></td>
+                              <td style={{padding:"4px 6px",fontSize:10,color:"var(--t-fg-e65100, #E65100)"}}>{it.jaTem ? `já lançado: ${fmtN(it.jaTem,1)} mm` : ""}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -8703,7 +8769,7 @@ function App() {
                         <button data-voz-lancar onClick={lancarVoz} disabled={!vozPrevia.itens.some(x=>x.incluir)}
                           style={{padding:"7px 16px",background:"#2e7d32",color:"#fff",border:"none",borderRadius:6,fontSize:12,cursor:"pointer",fontWeight:700,opacity:vozPrevia.itens.some(x=>x.incluir)?1:0.5}}>
                           ✓ Lançar {vozPrevia.itens.filter(x=>x.incluir).length} chuva{vozPrevia.itens.filter(x=>x.incluir).length===1?"":"s"}</button>
-                        <button onClick={()=>{setVozPrevia(null);}} style={{padding:"7px 12px",background:"#eee",border:"none",borderRadius:6,fontSize:12,cursor:"pointer"}}>Cancelar</button>
+                        <button onClick={()=>{setVozPrevia(null);}} style={{padding:"7px 12px",background:"var(--t-bg-eeeeee, #eee)",border:"none",borderRadius:6,fontSize:12,cursor:"pointer"}}>Cancelar</button>
                       </div>
                     </>
                   )}
@@ -8714,44 +8780,44 @@ function App() {
             <div style={{display:"flex",gap:6,marginBottom:14,flexWrap:"wrap"}}>
               {lotesExistentes.map(l=>(
                 <button key={l} onClick={()=>setChuvaLoteTab(l)}
-                  style={{padding:"7px 16px",background:chuvaLoteTab===l?"#0288D1":"#fff",border:`1px solid ${chuvaLoteTab===l?"#0288D1":"#ddd"}`,borderRadius:20,color:chuvaLoteTab===l?"#fff":"#555",fontSize:12,cursor:"pointer",fontWeight:chuvaLoteTab===l?700:400}}>{l}</button>
+                  style={{padding:"7px 16px",background:chuvaLoteTab===l?"#0288D1":"var(--t-bg-ffffff, #fff)",border:`1px solid ${chuvaLoteTab===l?"#0288D1":"var(--t-bd-dddddd, #ddd)"}`,borderRadius:20,color:chuvaLoteTab===l?"#fff":"var(--t-fg-555555, #555)",fontSize:12,cursor:"pointer",fontWeight:chuvaLoteTab===l?700:400}}>{l}</button>
               ))}
             </div>
             <div style={{display:"flex",gap:8,marginBottom:14,alignItems:"center"}}>
               <input placeholder="Novo lote" value={novoLoteChuvaNome} onChange={e=>setNovoLoteChuvaNome(e.target.value)}
-                style={{padding:"6px 10px",fontSize:12,border:"1px solid #ccc",borderRadius:6}}/>
+                style={{padding:"6px 10px",fontSize:12,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:6}}/>
               <button onClick={()=>{if(novoLoteChuvaNome.trim()){setChuvaLoteTab(novoLoteChuvaNome.trim());setNovoLoteChuvaNome("");}}}
                 disabled={!novoLoteChuvaNome.trim()}
-                style={{padding:"6px 12px",background:"none",border:"1px dashed #0288D1",color:"#0288D1",borderRadius:6,fontSize:11,cursor:"pointer",opacity:novoLoteChuvaNome.trim()?1:0.5}}>+ Lote</button>
+                style={{padding:"6px 12px",background:"none",border:"1px dashed #0288D1",color:"var(--t-fg-0288d1, #0288D1)",borderRadius:6,fontSize:11,cursor:"pointer",opacity:novoLoteChuvaNome.trim()?1:0.5}}>+ Lote</button>
             </div>
 
             <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(160px,1fr))",gap:12,marginBottom:14}}>
-              <div style={{background:"#fff",borderRadius:10,padding:14,boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
-                <div style={{fontSize:11,color:"#888"}}>Total acumulado ({chuvaLoteTab})</div>
-                <div style={{fontSize:18,fontWeight:800,color:"#0288D1"}}>{fmtN(totalLote,1)} mm</div>
+              <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,padding:14,boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
+                <div style={{fontSize:11,color:"var(--t-fg-888888, #888)"}}>Total acumulado ({chuvaLoteTab})</div>
+                <div style={{fontSize:18,fontWeight:800,color:"var(--t-fg-0288d1, #0288D1)"}}>{fmtN(totalLote,1)} mm</div>
               </div>
-              <div style={{background:"#fff",borderRadius:10,padding:14,boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
-                <div style={{fontSize:11,color:"#888"}}>Dias com chuva registrada</div>
-                <div style={{fontSize:18,fontWeight:800,color:"#0288D1"}}>{recsLote.length}</div>
+              <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,padding:14,boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
+                <div style={{fontSize:11,color:"var(--t-fg-888888, #888)"}}>Dias com chuva registrada</div>
+                <div style={{fontSize:18,fontWeight:800,color:"var(--t-fg-0288d1, #0288D1)"}}>{recsLote.length}</div>
               </div>
-              <div style={{background:"#fff",borderRadius:10,padding:14,boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
-                <div style={{fontSize:11,color:"#888"}}>Maior chuva em um dia</div>
-                <div style={{fontSize:18,fontWeight:800,color:"#0288D1"}}>{fmtN(maiorChuva,1)} mm</div>
+              <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,padding:14,boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
+                <div style={{fontSize:11,color:"var(--t-fg-888888, #888)"}}>Maior chuva em um dia</div>
+                <div style={{fontSize:18,fontWeight:800,color:"var(--t-fg-0288d1, #0288D1)"}}>{fmtN(maiorChuva,1)} mm</div>
               </div>
             </div>
 
             {diasOrdenados.length>0 && (
-              <div style={{background:"#fff",borderRadius:10,padding:"14px 18px",boxShadow:"0 1px 4px rgba(0,0,0,0.08)",marginBottom:16}}>
-                <div style={{fontWeight:700,fontSize:13,color:"#0277bd",marginBottom:12}}>Chuva por dia — {chuvaLoteTab}</div>
+              <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,padding:"14px 18px",boxShadow:"0 1px 4px rgba(0,0,0,0.08)",marginBottom:16}}>
+                <div style={{fontWeight:700,fontSize:13,color:"var(--t-fg-0277bd, #0277bd)",marginBottom:12}}>Chuva por dia — {chuvaLoteTab}</div>
                 <div className="chuva-barras" style={{display:"flex",gap:5,alignItems:"flex-end",overflowX:"auto",paddingBottom:4}}>
                   {diasOrdenados.map(r=>{
                     const altura = Math.max(4, Math.round((r.mm||0)/maxMmDia*110));
                     return (
                       <div key={r.id} title={`${r.data}: ${fmtN(r.mm,1)} mm`}
                         style={{display:"flex",flexDirection:"column",alignItems:"center",flex:"0 0 auto",width:28}}>
-                        <div style={{fontSize:9,color:"#0277bd",fontWeight:700,marginBottom:3,height:12}}>{r.mm ? fmtN(r.mm,0) : ""}</div>
+                        <div style={{fontSize:9,color:"var(--t-fg-0277bd, #0277bd)",fontWeight:700,marginBottom:3,height:12}}>{r.mm ? fmtN(r.mm,0) : ""}</div>
                         <div style={{width:16,height:altura,background:"linear-gradient(180deg,#4fc3f7,#0288D1)",borderRadius:"3px 3px 0 0"}}/>
-                        <div style={{fontSize:8,color:"#999",marginTop:4,whiteSpace:"nowrap"}}>{(r.data||"").slice(0,5)}</div>
+                        <div style={{fontSize:8,color:"var(--t-fg-999999, #999)",marginTop:4,whiteSpace:"nowrap"}}>{(r.data||"").slice(0,5)}</div>
                       </div>
                     );
                   })}
@@ -8761,46 +8827,46 @@ function App() {
 
             <div style={{display:"flex",gap:8,marginBottom:14}}>
               <button onClick={()=>{setAddingChuva(a=>!a);setChuvaSubmitError("");}}
-                style={{padding:"6px 14px",background:"none",border:"1px dashed #0288D1",color:"#0288D1",borderRadius:6,fontSize:11,cursor:"pointer"}}>+ Registro de chuva</button>
+                style={{padding:"6px 14px",background:"none",border:"1px dashed #0288D1",color:"var(--t-fg-0288d1, #0288D1)",borderRadius:6,fontSize:11,cursor:"pointer"}}>+ Registro de chuva</button>
             </div>
 
-            <div style={{background:"#fff",borderRadius:10,overflow:"hidden",boxShadow:"0 1px 4px rgba(0,0,0,0.07)",marginBottom:16}}>
+            <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,overflow:"hidden",boxShadow:"0 1px 4px rgba(0,0,0,0.07)",marginBottom:16}}>
               <div style={{overflowX:"auto"}}>
               <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
                 <thead>
-                  <tr style={{background:"#e1f5fe"}}>
+                  <tr style={{background:"var(--t-bg-e1f5fe, #e1f5fe)"}}>
                     {["Data","Mm","Obs",""].map(h=>(
-                      <th key={h} style={{padding:"7px 9px",textAlign:h==="Mm"?"right":h===""?"center":"left",color:"#0277bd",fontSize:10,letterSpacing:1,textTransform:"uppercase",borderBottom:"1px solid #0002",whiteSpace:"nowrap"}}>{h}</th>
+                      <th key={h} style={{padding:"7px 9px",textAlign:h==="Mm"?"right":h===""?"center":"left",color:"var(--t-fg-0277bd, #0277bd)",fontSize:10,letterSpacing:1,textTransform:"uppercase",borderBottom:"1px solid #0002",whiteSpace:"nowrap"}}>{h}</th>
                     ))}
                   </tr>
                 </thead>
                 <tbody>
                   {diasOrdenados.map((r,i)=>(
-                    <tr key={r.id} style={{background:i%2===0?"#fff":"#fafafa"}}>
-                      <td style={{padding:"6px 9px",color:"#888",fontSize:11}}><RecEditCell recKey={"chuva|"+r.id} field="data" value={r.data} onCommit={val=>updateRecordField(setChuvaRecords,r.id,"data",val)}/></td>
+                    <tr key={r.id} style={{background:i%2===0?"var(--t-bg-ffffff, #fff)":"var(--t-bg-fafafa, #fafafa)"}}>
+                      <td style={{padding:"6px 9px",color:"var(--t-fg-888888, #888)",fontSize:11}}><RecEditCell recKey={"chuva|"+r.id} field="data" value={r.data} onCommit={val=>updateRecordField(setChuvaRecords,r.id,"data",val)}/></td>
                       <td style={{padding:"6px 9px",textAlign:"right"}}><RecEditCell recKey={"chuva|"+r.id} field="mm" type="number" align="right" value={fmtN(r.mm,1)} onCommit={val=>updateRecordField(setChuvaRecords,r.id,"mm",val,true)}/></td>
-                      <td style={{padding:"6px 9px",color:"#aaa",fontSize:11}}><RecEditCell recKey={"chuva|"+r.id} field="obs" value={r.obs} onCommit={val=>updateRecordField(setChuvaRecords,r.id,"obs",val)}/></td>
+                      <td style={{padding:"6px 9px",color:"var(--t-fg-aaaaaa, #aaa)",fontSize:11}}><RecEditCell recKey={"chuva|"+r.id} field="obs" value={r.obs} onCommit={val=>updateRecordField(setChuvaRecords,r.id,"obs",val)}/></td>
                       <td style={{padding:"6px 4px",textAlign:"center"}}>
                         <button onClick={()=>{if(window.confirm("Remover registro de chuva?"))deleteRecord(setChuvaRecords,r.id);}} style={{background:"none",border:"none",cursor:"pointer",color:"#e57373",fontSize:14}}>✕</button>
                       </td>
                     </tr>
                   ))}
                   {addingChuva && (
-                    <tr style={{background:"#fffde7"}}>
-                      <td style={{padding:"5px 6px"}}><input placeholder="dd/mm/aaaa" value={newChuva.data} onChange={e=>setNewChuva(p=>({...p,data:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3}}/></td>
-                      <td style={{padding:"5px 6px"}}><input placeholder="Mm" type="number" step="any" value={newChuva.mm} onChange={e=>setNewChuva(p=>({...p,mm:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3,textAlign:"right"}}/></td>
-                      <td style={{padding:"5px 6px"}}><input placeholder="Obs" value={newChuva.obs} onChange={e=>setNewChuva(p=>({...p,obs:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3}}/></td>
+                    <tr style={{background:"var(--t-bg-fffde7, #fffde7)"}}>
+                      <td style={{padding:"5px 6px"}}><input placeholder="dd/mm/aaaa" value={newChuva.data} onChange={e=>setNewChuva(p=>({...p,data:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3}}/></td>
+                      <td style={{padding:"5px 6px"}}><input placeholder="Mm" type="number" step="any" value={newChuva.mm} onChange={e=>setNewChuva(p=>({...p,mm:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3,textAlign:"right"}}/></td>
+                      <td style={{padding:"5px 6px"}}><input placeholder="Obs" value={newChuva.obs} onChange={e=>setNewChuva(p=>({...p,obs:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3}}/></td>
                       <td style={{padding:"5px 6px"}}>
                         <button onClick={submitChuva} style={{background:"#0288D1",color:"#fff",border:"none",borderRadius:4,padding:"3px 8px",cursor:"pointer",fontSize:12,marginRight:3}}>✓</button>
-                        <button onClick={()=>{setAddingChuva(false);setChuvaSubmitError("");}} style={{background:"#eee",border:"none",borderRadius:4,padding:"3px 6px",cursor:"pointer",fontSize:12}}>✕</button>
+                        <button onClick={()=>{setAddingChuva(false);setChuvaSubmitError("");}} style={{background:"var(--t-bg-eeeeee, #eee)",border:"none",borderRadius:4,padding:"3px 6px",cursor:"pointer",fontSize:12}}>✕</button>
                       </td>
                     </tr>
                   )}
                   {addingChuva && chuvaSubmitError && (
-                    <tr style={{background:"#fffde7"}}><td colSpan={4} style={{padding:"2px 9px 8px",color:"#c62828",fontSize:11,fontWeight:600}}>⚠ {chuvaSubmitError}</td></tr>
+                    <tr style={{background:"var(--t-bg-fffde7, #fffde7)"}}><td colSpan={4} style={{padding:"2px 9px 8px",color:"var(--t-fg-c62828, #c62828)",fontSize:11,fontWeight:600}}>⚠ {chuvaSubmitError}</td></tr>
                   )}
                   {recsLote.length===0 && !addingChuva && (
-                    <tr><td colSpan={4} style={{padding:"20px",textAlign:"center",color:"#bbb",fontSize:12}}>Nenhuma chuva registrada para {chuvaLoteTab} nesta safra.</td></tr>
+                    <tr><td colSpan={4} style={{padding:"20px",textAlign:"center",color:"var(--t-fg-bbbbbb, #bbb)",fontSize:12}}>Nenhuma chuva registrada para {chuvaLoteTab} nesta safra.</td></tr>
                   )}
                 </tbody>
               </table>
@@ -8808,13 +8874,13 @@ function App() {
             </div>
 
             {mesesList.length>0 && (
-              <div style={{background:"#fff",borderRadius:10,padding:"14px 18px",boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
-                <div style={{fontWeight:700,fontSize:13,color:"#0277bd",marginBottom:10}}>Resumo mensal — {chuvaLoteTab}</div>
+              <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,padding:"14px 18px",boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
+                <div style={{fontWeight:700,fontSize:13,color:"var(--t-fg-0277bd, #0277bd)",marginBottom:10}}>Resumo mensal — {chuvaLoteTab}</div>
                 <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(90px,1fr))",gap:8}}>
                   {mesesList.map(m=>(
-                    <div key={m.mes} style={{background:"#e1f5fe",borderRadius:8,padding:"8px 10px",textAlign:"center"}}>
-                      <div style={{fontSize:10,color:"#0277bd"}}>{m.mes}</div>
-                      <div style={{fontSize:14,fontWeight:800,color:"#01579b"}}>{fmtN(m.total,1)}</div>
+                    <div key={m.mes} style={{background:"var(--t-bg-e1f5fe, #e1f5fe)",borderRadius:8,padding:"8px 10px",textAlign:"center"}}>
+                      <div style={{fontSize:10,color:"var(--t-fg-0277bd, #0277bd)"}}>{m.mes}</div>
+                      <div style={{fontSize:14,fontWeight:800,color:"var(--t-fg-01579b, #01579b)"}}>{fmtN(m.total,1)}</div>
                     </div>
                   ))}
                 </div>
@@ -8822,26 +8888,26 @@ function App() {
             )}
 
             {analiseLua && (
-              <div data-chuva-lua style={{background:"#fff",borderRadius:10,padding:"14px 18px",boxShadow:"0 1px 4px rgba(0,0,0,0.08)",marginTop:16}}>
+              <div data-chuva-lua style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,padding:"14px 18px",boxShadow:"0 1px 4px rgba(0,0,0,0.08)",marginTop:16}}>
                 <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:10,flexWrap:"wrap",marginBottom:4}}>
                   <div>
-                    <div style={{fontWeight:700,fontSize:13,color:"#0277bd"}}>🌙 Chuva por fase da lua</div>
-                    <div style={{fontSize:11,color:"#888",marginTop:2}}>
+                    <div style={{fontWeight:700,fontSize:13,color:"var(--t-fg-0277bd, #0277bd)"}}>🌙 Chuva por fase da lua</div>
+                    <div style={{fontSize:11,color:"var(--t-fg-888888, #888)",marginTop:2}}>
                       {brDia(analiseLua.inicio)} a {brDia(analiseLua.fim)} · média dos {analiseLua.lotes.length} lotes ({analiseLua.lotes.join(", ")}) · total {fmtN(analiseLua.total,1)} mm
                     </div>
                   </div>
                   <button data-exportar-chuva-lua onClick={()=>exportarChuvaPorLuaXlsx(analiseLua, chuvaSafraSel, prevValida ? localFazenda : null)}
-                    style={{padding:"7px 14px",background:"#1A5C2E",color:"#fff",border:"none",borderRadius:6,fontSize:12,cursor:"pointer",fontWeight:600}}>⬇ Exportar Excel</button>
+                    style={{padding:"7px 14px",background:"var(--t-bg-1a5c2e, #1A5C2E)",color:"#fff",border:"none",borderRadius:6,fontSize:12,cursor:"pointer",fontWeight:600}}>⬇ Exportar Excel</button>
                 </div>
-                <div style={{fontSize:10,color:"#aaa",marginBottom:12}}>Cada fase vale do dia em que começa até a véspera da próxima (horário de Brasília). Dia sem lançamento num lote conta 0 mm nele.</div>
+                <div style={{fontSize:10,color:"var(--t-fg-aaaaaa, #aaa)",marginBottom:12}}>Cada fase vale do dia em que começa até a véspera da próxima (horário de Brasília). Dia sem lançamento num lote conta 0 mm nele.</div>
 
                 <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(130px,1fr))",gap:8,marginBottom:14}}>
                   {analiseLua.porFase.map(f=>(
                     <div key={f.fase} data-fase-total={f.fase} style={{border:`1px solid ${corFase(f.fase)}33`,borderRadius:8,padding:"8px 10px"}}>
                       <div style={{fontSize:11,fontWeight:700,color:corFase(f.fase)}}>{ICONE_FASE_LUA[f.fase]} {f.fase}</div>
-                      <div style={{fontSize:17,fontWeight:800,color:"#01579b",fontVariantNumeric:"tabular-nums"}}>{fmtN(f.media,1)} mm</div>
-                      <div style={{fontSize:10,color:"#888"}}>{Math.round(f.pct*100)}% da chuva · {f.semanas} semana{f.semanas===1?"":"s"}</div>
-                      {f.previsto!=null && <div style={{fontSize:10,color:"#E65100"}}>previsto {fmtN(f.previsto,1)} mm</div>}
+                      <div style={{fontSize:17,fontWeight:800,color:"var(--t-fg-01579b, #01579b)",fontVariantNumeric:"tabular-nums"}}>{fmtN(f.media,1)} mm</div>
+                      <div style={{fontSize:10,color:"var(--t-fg-888888, #888)"}}>{Math.round(f.pct*100)}% da chuva · {f.semanas} semana{f.semanas===1?"":"s"}</div>
+                      {f.previsto!=null && <div style={{fontSize:10,color:"var(--t-fg-e65100, #E65100)"}}>previsto {fmtN(f.previsto,1)} mm</div>}
                     </div>
                   ))}
                 </div>
@@ -8849,9 +8915,9 @@ function App() {
                 <div style={{overflowX:"auto"}}>
                   <table data-chuva-lua-semanas style={{width:"100%",borderCollapse:"collapse",fontSize:12,fontVariantNumeric:"tabular-nums"}}>
                     <thead>
-                      <tr style={{background:"#e1f5fe"}}>
+                      <tr style={{background:"var(--t-bg-e1f5fe, #e1f5fe)"}}>
                         {["Lua","Período","Dias c/ chuva","Datas das chuvas","Choveu (mm)", ...(prevValida?["Previsto (mm)","Diferença"]:[]), ""].map((h,i)=>(
-                          <th key={i} style={{padding:"6px 8px",textAlign:i>=2&&i!==3&&h?"right":"left",color:"#0277bd",fontSize:10,letterSpacing:0.5,textTransform:"uppercase",whiteSpace:"nowrap"}}>{h}</th>
+                          <th key={i} style={{padding:"6px 8px",textAlign:i>=2&&i!==3&&h?"right":"left",color:"var(--t-fg-0277bd, #0277bd)",fontSize:10,letterSpacing:0.5,textTransform:"uppercase",whiteSpace:"nowrap"}}>{h}</th>
                         ))}
                       </tr>
                     </thead>
@@ -8859,14 +8925,14 @@ function App() {
                       {analiseLua.semanas.map((s,i)=>{
                         const d = s.previsto!=null ? s.media - s.previsto : null;
                         return (
-                          <tr key={i} style={{borderTop:"1px solid #eee"}}>
+                          <tr key={i} style={{borderTop:"1px solid var(--t-bd-eeeeee, #eee)"}}>
                             <td style={{padding:"5px 8px",fontWeight:700,color:corFase(s.fase),whiteSpace:"nowrap"}}>{ICONE_FASE_LUA[s.fase]} {s.fase}</td>
-                            <td style={{padding:"5px 8px",color:"#666",whiteSpace:"nowrap"}}>{brDia(s.ini).slice(0,5)} a {brDia(s.fim).slice(0,5)}</td>
-                            <td style={{padding:"5px 8px",textAlign:"right",color:"#666"}}>{s.diasChuva}</td>
-                            <td data-datas-chuva style={{padding:"5px 8px",color:"#555",fontSize:11,minWidth:150}}>{s.datasChuva || <span style={{color:"#ccc"}}>—</span>}</td>
-                            <td style={{padding:"5px 8px",textAlign:"right",fontWeight:700,color:"#01579b"}}>{fmtN(s.media,1)}</td>
-                            {prevValida && <td style={{padding:"5px 8px",textAlign:"right",color:"#E65100"}}>{s.previsto==null?"—":fmtN(s.previsto,1)}</td>}
-                            {prevValida && <td style={{padding:"5px 8px",textAlign:"right",color:d==null?"#aaa":d>=0?"#2e7d32":"#c62828"}}>{d==null?"—":(d>0?"+":"")+fmtN(d,1)}</td>}
+                            <td style={{padding:"5px 8px",color:"var(--t-fg-666666, #666)",whiteSpace:"nowrap"}}>{brDia(s.ini).slice(0,5)} a {brDia(s.fim).slice(0,5)}</td>
+                            <td style={{padding:"5px 8px",textAlign:"right",color:"var(--t-fg-666666, #666)"}}>{s.diasChuva}</td>
+                            <td data-datas-chuva style={{padding:"5px 8px",color:"var(--t-fg-555555, #555)",fontSize:11,minWidth:150}}>{s.datasChuva || <span style={{color:"var(--t-fg-cccccc, #ccc)"}}>—</span>}</td>
+                            <td style={{padding:"5px 8px",textAlign:"right",fontWeight:700,color:"var(--t-fg-01579b, #01579b)"}}>{fmtN(s.media,1)}</td>
+                            {prevValida && <td style={{padding:"5px 8px",textAlign:"right",color:"var(--t-fg-e65100, #E65100)"}}>{s.previsto==null?"—":fmtN(s.previsto,1)}</td>}
+                            {prevValida && <td style={{padding:"5px 8px",textAlign:"right",color:d==null?"var(--t-fg-aaaaaa, #aaa)":d>=0?"var(--t-fg-2e7d32, #2e7d32)":"var(--t-fg-c62828, #c62828)"}}>{d==null?"—":(d>0?"+":"")+fmtN(d,1)}</td>}
                             <td style={{padding:"5px 8px",minWidth:110}}>
                               <div style={{height:7,width:`${Math.round(s.media/maxSemanaLua*100)}%`,background:corFase(s.fase),borderRadius:4,opacity:0.8}}/>
                               {s.previsto!=null && <div style={{height:4,marginTop:2,width:`${Math.round(s.previsto/maxSemanaLua*100)}%`,background:"#FFB74D",borderRadius:4}}/>}
@@ -8874,11 +8940,11 @@ function App() {
                           </tr>
                         );
                       })}
-                      <tr style={{borderTop:"2px solid #b3e5fc",fontWeight:800}}>
+                      <tr style={{borderTop:"2px solid var(--t-bd-b3e5fc, #b3e5fc)",fontWeight:800}}>
                         <td style={{padding:"6px 8px"}}>Total</td><td/>
                         <td style={{padding:"6px 8px",textAlign:"right"}}>{analiseLua.semanas.reduce((a,s)=>a+s.diasChuva,0)}</td><td/>
-                        <td style={{padding:"6px 8px",textAlign:"right",color:"#01579b"}}>{fmtN(analiseLua.total,1)}</td>
-                        {prevValida && <td style={{padding:"6px 8px",textAlign:"right",color:"#E65100"}}>{fmtN(analiseLua.totalPrevisto,1)}</td>}
+                        <td style={{padding:"6px 8px",textAlign:"right",color:"var(--t-fg-01579b, #01579b)"}}>{fmtN(analiseLua.total,1)}</td>
+                        {prevValida && <td style={{padding:"6px 8px",textAlign:"right",color:"var(--t-fg-e65100, #E65100)"}}>{fmtN(analiseLua.totalPrevisto,1)}</td>}
                         {prevValida && <td style={{padding:"6px 8px",textAlign:"right"}}>{(analiseLua.total-analiseLua.totalPrevisto>0?"+":"")+fmtN(analiseLua.total-analiseLua.totalPrevisto,1)}</td>}
                         <td/>
                       </tr>
@@ -8886,31 +8952,31 @@ function App() {
                   </table>
                 </div>
 
-                <div data-previsao-chuva style={{marginTop:14,paddingTop:12,borderTop:"1px dashed #ddd"}}>
-                  <div style={{fontSize:12,fontWeight:700,color:"#E65100",marginBottom:6}}>🌦️ Comparar com a previsão do tempo</div>
+                <div data-previsao-chuva style={{marginTop:14,paddingTop:12,borderTop:"1px dashed var(--t-bd-dddddd, #ddd)"}}>
+                  <div style={{fontSize:12,fontWeight:700,color:"var(--t-fg-e65100, #E65100)",marginBottom:6}}>🌦️ Comparar com a previsão do tempo</div>
                   {localFazenda ? (
                     <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
-                      <span style={{fontSize:11,color:"#666"}}>📍 Fazenda em {localFazenda.lat.toFixed(4)}, {localFazenda.lon.toFixed(4)}</span>
+                      <span style={{fontSize:11,color:"var(--t-fg-666666, #666)"}}>📍 Fazenda em {localFazenda.lat.toFixed(4)}, {localFazenda.lon.toFixed(4)}</span>
                       <button data-buscar-previsao onClick={buscarPrevisao} disabled={previsaoChuva.carregando}
                         style={{padding:"6px 12px",background:"#E65100",color:"#fff",border:"none",borderRadius:6,fontSize:11,cursor:"pointer",opacity:previsaoChuva.carregando?0.6:1}}>
                         {previsaoChuva.carregando ? "Buscando…" : prevValida ? "↻ Buscar de novo" : "Buscar previsão"}</button>
                       <button onClick={()=>{setLocalFazenda(null);setPrevisaoChuva({chave:"",dados:null,erro:"",carregando:false});}}
-                        style={{padding:"6px 10px",background:"none",border:"1px solid #ddd",color:"#888",borderRadius:6,fontSize:11,cursor:"pointer"}}>Trocar local</button>
+                        style={{padding:"6px 10px",background:"none",border:"1px solid var(--t-bd-dddddd, #ddd)",color:"var(--t-fg-888888, #888)",borderRadius:6,fontSize:11,cursor:"pointer"}}>Trocar local</button>
                     </div>
                   ) : (
                     <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
                       <button onClick={usarLocalAtual}
-                        style={{padding:"6px 12px",background:"#fff",border:"1px solid #E65100",color:"#E65100",borderRadius:6,fontSize:11,cursor:"pointer"}}>📍 Usar minha localização (estando na fazenda)</button>
-                      <span style={{fontSize:11,color:"#aaa"}}>ou</span>
+                        style={{padding:"6px 12px",background:"var(--t-bg-ffffff, #fff)",border:"1px solid #E65100",color:"var(--t-fg-e65100, #E65100)",borderRadius:6,fontSize:11,cursor:"pointer"}}>📍 Usar minha localização (estando na fazenda)</button>
+                      <span style={{fontSize:11,color:"var(--t-fg-aaaaaa, #aaa)"}}>ou</span>
                       <input data-coordenadas placeholder="Coordenadas do Google Maps (ex: -17.79, -50.92)" value={coordTexto} onChange={e=>setCoordTexto(e.target.value)}
-                        style={{flex:"1 1 220px",padding:"6px 10px",fontSize:11,border:"1px solid #ccc",borderRadius:6}}/>
+                        style={{flex:"1 1 220px",padding:"6px 10px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:6}}/>
                       <button onClick={()=>{const c=lerCoordenadas(coordTexto); if(c){setLocalFazenda(c);setCoordTexto("");setPrevisaoChuva({chave:"",dados:null,erro:"",carregando:false});} else setPrevisaoChuva(p=>({...p,erro:"Não entendi as coordenadas. Cole no formato -17.79, -50.92."}));}}
                         disabled={!coordTexto.trim()}
                         style={{padding:"6px 12px",background:"#E65100",color:"#fff",border:"none",borderRadius:6,fontSize:11,cursor:"pointer",opacity:coordTexto.trim()?1:0.5}}>Salvar local</button>
                     </div>
                   )}
-                  {previsaoChuva.erro && <div style={{fontSize:11,color:"#c62828",marginTop:6}}>⚠ {previsaoChuva.erro}</div>}
-                  <div style={{fontSize:10,color:"#aaa",marginTop:6}}>A previsão vem do Open-Meteo, serviço aberto que guarda as previsões passadas (o YR.no não guarda): é a chuva que o modelo previa para cada dia, no ponto da fazenda. O local fica salvo neste aparelho.</div>
+                  {previsaoChuva.erro && <div style={{fontSize:11,color:"var(--t-fg-c62828, #c62828)",marginTop:6}}>⚠ {previsaoChuva.erro}</div>}
+                  <div style={{fontSize:10,color:"var(--t-fg-aaaaaa, #aaa)",marginTop:6}}>A previsão vem do Open-Meteo, serviço aberto que guarda as previsões passadas (o YR.no não guarda): é a chuva que o modelo previa para cada dia, no ponto da fazenda. O local fica salvo neste aparelho.</div>
                 </div>
               </div>
             )}
@@ -8932,18 +8998,18 @@ function App() {
         return (
           <div style={{padding:"16px"}}>
             <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(160px,1fr))",gap:12,marginBottom:14}}>
-              <div style={{background:"#fff",borderRadius:10,padding:14,boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
-                <div style={{fontSize:11,color:"#888"}}>Peças cadastradas</div>
-                <div style={{fontSize:18,fontWeight:800,color:"#5d4037"}}>{pecasRecords.length}</div>
+              <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,padding:14,boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
+                <div style={{fontSize:11,color:"var(--t-fg-888888, #888)"}}>Peças cadastradas</div>
+                <div style={{fontSize:18,fontWeight:800,color:"var(--t-fg-5d4037, #5d4037)"}}>{pecasRecords.length}</div>
               </div>
-              <div style={{background:"#fff",borderRadius:10,padding:14,boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
-                <div style={{fontSize:11,color:"#888"}}>Quantidade total</div>
-                <div style={{fontSize:18,fontWeight:800,color:"#5d4037"}}>{fmtN(pecasRecords.reduce((s,r)=>s+(r.quantidade||0),0),0)}</div>
+              <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,padding:14,boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
+                <div style={{fontSize:11,color:"var(--t-fg-888888, #888)"}}>Quantidade total</div>
+                <div style={{fontSize:18,fontWeight:800,color:"var(--t-fg-5d4037, #5d4037)"}}>{fmtN(pecasRecords.reduce((s,r)=>s+(r.quantidade||0),0),0)}</div>
               </div>
             </div>
 
-            <div style={{background:"#efebe9",borderRadius:10,padding:"12px 16px",marginBottom:14,display:"flex",gap:10,alignItems:"center",flexWrap:"wrap",justifyContent:"space-between"}}>
-              <div style={{fontSize:12,color:"#5d4037"}}>
+            <div style={{background:"var(--t-bg-efebe9, #efebe9)",borderRadius:10,padding:"12px 16px",marginBottom:14,display:"flex",gap:10,alignItems:"center",flexWrap:"wrap",justifyContent:"space-between"}}>
+              <div style={{fontSize:12,color:"var(--t-fg-5d4037, #5d4037)"}}>
                 📱 Peça de campo pode dar baixa direto pelo celular, sem entrar no GC Agro inteiro.
               </div>
               <a href="./estoque.html" target="_blank" rel="noopener"
@@ -8954,83 +9020,83 @@ function App() {
 
             <div style={{display:"flex",gap:8,marginBottom:14,flexWrap:"wrap",alignItems:"center"}}>
               <input placeholder="🔎 Buscar por nome, número ou localização..." value={pecaBusca} onChange={e=>setPecaBusca(e.target.value)}
-                style={{flex:"1 1 260px",padding:"8px 12px",fontSize:12,border:"1px solid #ccc",borderRadius:6}}/>
+                style={{flex:"1 1 260px",padding:"8px 12px",fontSize:12,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:6}}/>
               <button onClick={()=>{setAddingPeca(a=>!a);setPecaSubmitError("");}}
-                style={{padding:"6px 14px",background:"none",border:"1px dashed #5d4037",color:"#5d4037",borderRadius:6,fontSize:11,cursor:"pointer"}}>+ Nova peça</button>
+                style={{padding:"6px 14px",background:"none",border:"1px dashed #5d4037",color:"var(--t-fg-5d4037, #5d4037)",borderRadius:6,fontSize:11,cursor:"pointer"}}>+ Nova peça</button>
             </div>
 
-            <div style={{background:"#fff",borderRadius:10,overflow:"hidden",boxShadow:"0 1px 4px rgba(0,0,0,0.07)",marginBottom:16}}>
+            <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,overflow:"hidden",boxShadow:"0 1px 4px rgba(0,0,0,0.07)",marginBottom:16}}>
               <div style={{overflowX:"auto"}}>
               <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
                 <thead>
-                  <tr style={{background:"#efebe9"}}>
+                  <tr style={{background:"var(--t-bg-efebe9, #efebe9)"}}>
                     {["Número","Nome da Peça","Localização","Qtd.","Obs",""].map(h=>(
-                      <th key={h} style={{padding:"7px 9px",textAlign:h==="Qtd."?"right":h===""?"center":"left",color:"#5d4037",fontSize:10,letterSpacing:1,textTransform:"uppercase",borderBottom:"1px solid #0002",whiteSpace:"nowrap"}}>{h}</th>
+                      <th key={h} style={{padding:"7px 9px",textAlign:h==="Qtd."?"right":h===""?"center":"left",color:"var(--t-fg-5d4037, #5d4037)",fontSize:10,letterSpacing:1,textTransform:"uppercase",borderBottom:"1px solid #0002",whiteSpace:"nowrap"}}>{h}</th>
                     ))}
                   </tr>
                 </thead>
                 <tbody>
                   {pecasFiltradas.map((r,i)=>(
-                    <tr key={r.id} style={{background:i%2===0?"#fff":"#fafafa"}}>
-                      <td style={{padding:"6px 9px",color:"#888",fontSize:11}}><RecEditCell recKey={"peca|"+r.id} field="codigo" value={r.codigo} onCommit={val=>updateRecordField(setPecasRecords,r.id,"codigo",val)}/></td>
+                    <tr key={r.id} style={{background:i%2===0?"var(--t-bg-ffffff, #fff)":"var(--t-bg-fafafa, #fafafa)"}}>
+                      <td style={{padding:"6px 9px",color:"var(--t-fg-888888, #888)",fontSize:11}}><RecEditCell recKey={"peca|"+r.id} field="codigo" value={r.codigo} onCommit={val=>updateRecordField(setPecasRecords,r.id,"codigo",val)}/></td>
                       <td style={{padding:"6px 9px",fontWeight:600}}><RecEditCell recKey={"peca|"+r.id} field="nome" value={r.nome} onCommit={val=>updateRecordField(setPecasRecords,r.id,"nome",val)}/></td>
-                      <td style={{padding:"6px 9px",color:"#888"}}><RecEditCell recKey={"peca|"+r.id} field="localizacao" value={r.localizacao} onCommit={val=>updateRecordField(setPecasRecords,r.id,"localizacao",val)}/></td>
+                      <td style={{padding:"6px 9px",color:"var(--t-fg-888888, #888)"}}><RecEditCell recKey={"peca|"+r.id} field="localizacao" value={r.localizacao} onCommit={val=>updateRecordField(setPecasRecords,r.id,"localizacao",val)}/></td>
                       <td style={{padding:"6px 9px",textAlign:"right"}}><RecEditCell recKey={"peca|"+r.id} field="quantidade" type="number" align="right" value={fmtN(r.quantidade,0)} onCommit={val=>updateRecordField(setPecasRecords,r.id,"quantidade",val,true)}/></td>
-                      <td style={{padding:"6px 9px",color:"#aaa",fontSize:11}}><RecEditCell recKey={"peca|"+r.id} field="obs" value={r.obs} onCommit={val=>updateRecordField(setPecasRecords,r.id,"obs",val)}/></td>
+                      <td style={{padding:"6px 9px",color:"var(--t-fg-aaaaaa, #aaa)",fontSize:11}}><RecEditCell recKey={"peca|"+r.id} field="obs" value={r.obs} onCommit={val=>updateRecordField(setPecasRecords,r.id,"obs",val)}/></td>
                       <td style={{padding:"6px 4px",textAlign:"center"}}>
                         <button onClick={()=>{if(window.confirm("Remover esta peça do estoque?"))deleteRecord(setPecasRecords,r.id);}} style={{background:"none",border:"none",cursor:"pointer",color:"#e57373",fontSize:14}}>✕</button>
                       </td>
                     </tr>
                   ))}
                   {addingPeca && (
-                    <tr style={{background:"#fffde7"}}>
-                      <td style={{padding:"5px 6px"}}><input placeholder="Número" value={newPeca.codigo} onChange={e=>setNewPeca(p=>({...p,codigo:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3}}/></td>
-                      <td style={{padding:"5px 6px"}}><input placeholder="Nome da peça" value={newPeca.nome} onChange={e=>setNewPeca(p=>({...p,nome:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3}}/></td>
-                      <td style={{padding:"5px 6px"}}><input placeholder="Ex: Prateleira A3" value={newPeca.localizacao} onChange={e=>setNewPeca(p=>({...p,localizacao:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3}}/></td>
-                      <td style={{padding:"5px 6px"}}><input placeholder="Qtd." type="number" step="any" value={newPeca.quantidade} onChange={e=>setNewPeca(p=>({...p,quantidade:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3,textAlign:"right"}}/></td>
-                      <td style={{padding:"5px 6px"}}><input placeholder="Obs" value={newPeca.obs} onChange={e=>setNewPeca(p=>({...p,obs:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3}}/></td>
+                    <tr style={{background:"var(--t-bg-fffde7, #fffde7)"}}>
+                      <td style={{padding:"5px 6px"}}><input placeholder="Número" value={newPeca.codigo} onChange={e=>setNewPeca(p=>({...p,codigo:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3}}/></td>
+                      <td style={{padding:"5px 6px"}}><input placeholder="Nome da peça" value={newPeca.nome} onChange={e=>setNewPeca(p=>({...p,nome:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3}}/></td>
+                      <td style={{padding:"5px 6px"}}><input placeholder="Ex: Prateleira A3" value={newPeca.localizacao} onChange={e=>setNewPeca(p=>({...p,localizacao:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3}}/></td>
+                      <td style={{padding:"5px 6px"}}><input placeholder="Qtd." type="number" step="any" value={newPeca.quantidade} onChange={e=>setNewPeca(p=>({...p,quantidade:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3,textAlign:"right"}}/></td>
+                      <td style={{padding:"5px 6px"}}><input placeholder="Obs" value={newPeca.obs} onChange={e=>setNewPeca(p=>({...p,obs:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3}}/></td>
                       <td style={{padding:"5px 6px"}}>
                         <button onClick={submitPeca} style={{background:"#5d4037",color:"#fff",border:"none",borderRadius:4,padding:"3px 8px",cursor:"pointer",fontSize:12,marginRight:3}}>✓</button>
-                        <button onClick={()=>{setAddingPeca(false);setPecaSubmitError("");}} style={{background:"#eee",border:"none",borderRadius:4,padding:"3px 6px",cursor:"pointer",fontSize:12}}>✕</button>
+                        <button onClick={()=>{setAddingPeca(false);setPecaSubmitError("");}} style={{background:"var(--t-bg-eeeeee, #eee)",border:"none",borderRadius:4,padding:"3px 6px",cursor:"pointer",fontSize:12}}>✕</button>
                       </td>
                     </tr>
                   )}
                   {addingPeca && pecaSubmitError && (
-                    <tr style={{background:"#fffde7"}}><td colSpan={6} style={{padding:"2px 9px 8px",color:"#c62828",fontSize:11,fontWeight:600}}>⚠ {pecaSubmitError}</td></tr>
+                    <tr style={{background:"var(--t-bg-fffde7, #fffde7)"}}><td colSpan={6} style={{padding:"2px 9px 8px",color:"var(--t-fg-c62828, #c62828)",fontSize:11,fontWeight:600}}>⚠ {pecaSubmitError}</td></tr>
                   )}
                   {pecasFiltradas.length===0 && !addingPeca && (
-                    <tr><td colSpan={6} style={{padding:"20px",textAlign:"center",color:"#bbb",fontSize:12}}>{busca ? "Nenhuma peça encontrada." : "Nenhuma peça cadastrada."}</td></tr>
+                    <tr><td colSpan={6} style={{padding:"20px",textAlign:"center",color:"var(--t-fg-bbbbbb, #bbb)",fontSize:12}}>{busca ? "Nenhuma peça encontrada." : "Nenhuma peça cadastrada."}</td></tr>
                   )}
                 </tbody>
               </table>
               </div>
             </div>
 
-            <div style={{fontSize:13,fontWeight:700,color:"#5d4037",marginBottom:10}}>📋 Histórico de baixas</div>
-            <div style={{background:"#fff",borderRadius:10,overflow:"hidden",boxShadow:"0 1px 4px rgba(0,0,0,0.07)"}}>
+            <div style={{fontSize:13,fontWeight:700,color:"var(--t-fg-5d4037, #5d4037)",marginBottom:10}}>📋 Histórico de baixas</div>
+            <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,overflow:"hidden",boxShadow:"0 1px 4px rgba(0,0,0,0.07)"}}>
               <div style={{overflowX:"auto"}}>
               <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
                 <thead>
-                  <tr style={{background:"#efebe9"}}>
+                  <tr style={{background:"var(--t-bg-efebe9, #efebe9)"}}>
                     {["Data/hora","Número","Peça","Localização","Qtd. baixada","Restante","Obs"].map(h=>(
-                      <th key={h} style={{padding:"7px 9px",textAlign:h.startsWith("Qtd")||h==="Restante"?"right":"left",color:"#5d4037",fontSize:10,letterSpacing:1,textTransform:"uppercase",borderBottom:"1px solid #0002",whiteSpace:"nowrap"}}>{h}</th>
+                      <th key={h} style={{padding:"7px 9px",textAlign:h.startsWith("Qtd")||h==="Restante"?"right":"left",color:"var(--t-fg-5d4037, #5d4037)",fontSize:10,letterSpacing:1,textTransform:"uppercase",borderBottom:"1px solid #0002",whiteSpace:"nowrap"}}>{h}</th>
                     ))}
                   </tr>
                 </thead>
                 <tbody>
                   {pecasHistorico.slice(0,50).map(h=>(
-                    <tr key={h.key} style={{background:"#fff"}}>
-                      <td style={{padding:"6px 9px",color:"#888",fontSize:11,whiteSpace:"nowrap"}}>{h.data ? new Date(h.data).toLocaleString("pt-BR") : "—"}</td>
-                      <td style={{padding:"6px 9px",color:"#888",fontSize:11}}>{h.codigo||"—"}</td>
+                    <tr key={h.key} style={{background:"var(--t-bg-ffffff, #fff)"}}>
+                      <td style={{padding:"6px 9px",color:"var(--t-fg-888888, #888)",fontSize:11,whiteSpace:"nowrap"}}>{h.data ? new Date(h.data).toLocaleString("pt-BR") : "—"}</td>
+                      <td style={{padding:"6px 9px",color:"var(--t-fg-888888, #888)",fontSize:11}}>{h.codigo||"—"}</td>
                       <td style={{padding:"6px 9px",fontWeight:600}}>{h.nome}</td>
-                      <td style={{padding:"6px 9px",color:"#888"}}>{h.localizacao||"—"}</td>
-                      <td style={{padding:"6px 9px",textAlign:"right",color:"#c62828",fontWeight:700}}>-{fmtN(h.quantidadeBaixada,0)}</td>
-                      <td style={{padding:"6px 9px",textAlign:"right",color:"#888"}}>{fmtN(h.quantidadeDepois,0)}</td>
-                      <td style={{padding:"6px 9px",color:"#aaa",fontSize:11}}>{h.obs||""}</td>
+                      <td style={{padding:"6px 9px",color:"var(--t-fg-888888, #888)"}}>{h.localizacao||"—"}</td>
+                      <td style={{padding:"6px 9px",textAlign:"right",color:"var(--t-fg-c62828, #c62828)",fontWeight:700}}>-{fmtN(h.quantidadeBaixada,0)}</td>
+                      <td style={{padding:"6px 9px",textAlign:"right",color:"var(--t-fg-888888, #888)"}}>{fmtN(h.quantidadeDepois,0)}</td>
+                      <td style={{padding:"6px 9px",color:"var(--t-fg-aaaaaa, #aaa)",fontSize:11}}>{h.obs||""}</td>
                     </tr>
                   ))}
                   {pecasHistorico.length===0 && (
-                    <tr><td colSpan={7} style={{padding:"20px",textAlign:"center",color:"#bbb",fontSize:12}}>Nenhuma baixa registrada ainda.</td></tr>
+                    <tr><td colSpan={7} style={{padding:"20px",textAlign:"center",color:"var(--t-fg-bbbbbb, #bbb)",fontSize:12}}>Nenhuma baixa registrada ainda.</td></tr>
                   )}
                 </tbody>
               </table>
@@ -9060,17 +9126,17 @@ function App() {
           ["estoque","Estoque"], ["areas","Áreas"], ["safras","Safras"],
           ["notas","Notas Fiscais"], ["aplicacoes","Aplicações"], ["custos","Custos"],
         ];
-        const cardSt = {background:"#fff",borderRadius:6,padding:14,boxShadow:"0 1px 4px rgba(0,0,0,0.08)"};
-        const lblSt = {fontSize:11,color:"#888",textTransform:"uppercase",letterSpacing:1};
-        const inpSt = {width:"100%",padding:"8px 10px",fontSize:12,border:"1px solid #ccc",borderRadius:6,marginTop:4,boxSizing:"border-box"};
-        const formCardSt = {background:"#fff",borderRadius:6,padding:20,marginBottom:20,boxShadow:"0 1px 4px rgba(0,0,0,0.08)"};
+        const cardSt = {background:"var(--t-bg-ffffff, #fff)",borderRadius:6,padding:14,boxShadow:"0 1px 4px rgba(0,0,0,0.08)"};
+        const lblSt = {fontSize:11,color:"var(--t-fg-888888, #888)",textTransform:"uppercase",letterSpacing:1};
+        const inpSt = {width:"100%",padding:"8px 10px",fontSize:12,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:6,marginTop:4,boxSizing:"border-box"};
+        const formCardSt = {background:"var(--t-bg-ffffff, #fff)",borderRadius:6,padding:20,marginBottom:20,boxShadow:"0 1px 4px rgba(0,0,0,0.08)"};
 
         return (
           <div style={{padding:"16px"}}>
             <div style={{display:"flex",gap:6,marginBottom:16,flexWrap:"wrap"}}>
               {SUBTABS_INSUMOS.map(([id,label])=>(
                 <button key={id} onClick={()=>setInsumoSubTab(id)}
-                  style={{padding:"8px 16px",background:insumoSubTab===id?"#334155":"#fff",border:`1px solid ${insumoSubTab===id?"#334155":"#ddd"}`,borderRadius:4,color:insumoSubTab===id?"#fff":"#555",fontSize:12,fontWeight:insumoSubTab===id?700:400,cursor:"pointer"}}>{label}</button>
+                  style={{padding:"8px 16px",background:insumoSubTab===id?"#334155":"var(--t-bg-ffffff, #fff)",border:`1px solid ${insumoSubTab===id?"#334155":"var(--t-bd-dddddd, #ddd)"}`,borderRadius:4,color:insumoSubTab===id?"#fff":"var(--t-fg-555555, #555)",fontSize:12,fontWeight:insumoSubTab===id?700:400,cursor:"pointer"}}>{label}</button>
               ))}
             </div>
 
@@ -9080,9 +9146,9 @@ function App() {
               {totaisPorCategoria.map(t=>(
                 <div key={t.categoria} onClick={()=>setInsumoEstoqueCatFiltro(t.categoria)}
                   style={{...cardSt,cursor:"pointer",border:insumoEstoqueCatFiltro===t.categoria?`2px solid ${COR_GRUPO_ESTOQUE[t.categoria]}`:"2px solid transparent"}}>
-                  <div style={{fontSize:11,color:"#888"}}>{t.categoria}</div>
-                  <div style={{fontSize:18,fontWeight:800,color:COR_GRUPO_ESTOQUE[t.categoria]}}>{t.count}</div>
-                  <div style={{fontSize:11,color:"#888",marginTop:2}}>{t.valor?fmt(t.valor):"—"}</div>
+                  <div style={{fontSize:11,color:"var(--t-fg-888888, #888)"}}>{t.categoria}</div>
+                  <div style={{fontSize:18,fontWeight:800,color:tc(COR_GRUPO_ESTOQUE[t.categoria],"fg")}}>{t.count}</div>
+                  <div style={{fontSize:11,color:"var(--t-fg-888888, #888)",marginTop:2}}>{t.valor?fmt(t.valor):"—"}</div>
                 </div>
               ))}
               <div style={{...cardSt,background:"#334155"}}>
@@ -9094,35 +9160,35 @@ function App() {
             <div style={{display:"flex",gap:6,marginBottom:14,flexWrap:"wrap"}}>
               {["Todas",...GRUPOS_ESTOQUE_INSUMOS].map(cat=>(
                 <button key={cat} onClick={()=>setInsumoEstoqueCatFiltro(cat)}
-                  style={{padding:"6px 14px",background:insumoEstoqueCatFiltro===cat?"#334155":"#fff",
-                    border:`1px solid ${insumoEstoqueCatFiltro===cat?"#334155":"#ccc"}`,borderRadius:4,
-                    color:insumoEstoqueCatFiltro===cat?"#fff":"#444",fontSize:12,cursor:"pointer",fontWeight:insumoEstoqueCatFiltro===cat?700:400}}>{cat}</button>
+                  style={{padding:"6px 14px",background:insumoEstoqueCatFiltro===cat?"#334155":"var(--t-bg-ffffff, #fff)",
+                    border:`1px solid ${insumoEstoqueCatFiltro===cat?"#334155":"var(--t-bd-cccccc, #ccc)"}`,borderRadius:4,
+                    color:insumoEstoqueCatFiltro===cat?"#fff":"var(--t-fg-444444, #444)",fontSize:12,cursor:"pointer",fontWeight:insumoEstoqueCatFiltro===cat?700:400}}>{cat}</button>
               ))}
             </div>
 
             <div style={{display:"flex",gap:8,marginBottom:14,flexWrap:"wrap",alignItems:"center"}}>
               <input placeholder="Buscar por nome..." value={insumoEstoqueBusca} onChange={e=>setInsumoEstoqueBusca(e.target.value)}
-                style={{flex:"1 1 260px",padding:"8px 12px",fontSize:12,border:"1px solid #ccc",borderRadius:6}}/>
+                style={{flex:"1 1 260px",padding:"8px 12px",fontSize:12,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:6}}/>
               <button onClick={()=>{setAddingInsumoEstoque(a=>!a);setInsumoEstoqueSubmitError("");}}
-                style={{padding:"6px 14px",background:"none",border:"1px dashed #334155",color:"#334155",borderRadius:6,fontSize:11,cursor:"pointer"}}>+ Novo item</button>
+                style={{padding:"6px 14px",background:"none",border:"1px dashed #334155",color:"var(--t-fg-334155, #334155)",borderRadius:6,fontSize:11,cursor:"pointer"}}>+ Novo item</button>
               <button onClick={()=>{setAddingMovimentacao(a=>!a);setMovimentacaoSubmitError("");}}
-                style={{padding:"6px 14px",background:"none",border:"1px dashed #334155",color:"#334155",borderRadius:6,fontSize:11,cursor:"pointer"}}>Ajuste manual</button>
+                style={{padding:"6px 14px",background:"none",border:"1px dashed #334155",color:"var(--t-fg-334155, #334155)",borderRadius:6,fontSize:11,cursor:"pointer"}}>Ajuste manual</button>
               <button onClick={()=>{setShowImportInsumoEstoque(true);setImportInsumoPreview(null);setImportInsumoErro("");setImportInsumoSubstituir(false);}}
-                style={{padding:"6px 14px",background:"#e3f2fd",border:"none",color:"#1565C0",borderRadius:6,fontSize:11,cursor:"pointer"}}>📥 Importar planilha</button>
+                style={{padding:"6px 14px",background:"var(--t-bg-e3f2fd, #e3f2fd)",border:"none",color:"var(--t-fg-1565c0, #1565C0)",borderRadius:6,fontSize:11,cursor:"pointer"}}>📥 Importar planilha</button>
               <button onClick={()=>{setShowImportIA(true);setImportIAPreview(null);setImportIAErro("");}}
-                style={{padding:"6px 14px",background:"#e0f2f1",border:"none",color:"#00695c",borderRadius:6,fontSize:11,cursor:"pointer"}}>🧪 Atualizar Ing. Ativo</button>
+                style={{padding:"6px 14px",background:"var(--t-bg-e0f2f1, #e0f2f1)",border:"none",color:"var(--t-fg-00695c, #00695c)",borderRadius:6,fontSize:11,cursor:"pointer"}}>🧪 Atualizar Ing. Ativo</button>
               <button onClick={()=>{setShowImportCatalogo(true);setImportCatalogoPreview(null);setImportCatalogoErro("");}}
                 title="Lista de consulta (ex: Agrofit) usada pelo botão 'Preencher I.A.' da Programação"
-                style={{padding:"6px 14px",background:"#ede7f6",border:"none",color:"#5e35b1",borderRadius:6,fontSize:11,cursor:"pointer"}}>
+                style={{padding:"6px 14px",background:"var(--t-bg-ede7f6, #ede7f6)",border:"none",color:"var(--t-fg-5e35b1, #5e35b1)",borderRadius:6,fontSize:11,cursor:"pointer"}}>
                 📚 Catálogo de I.A.{catalogoIA.length>0 ? ` (${catalogoIA.length.toLocaleString("pt-BR")})` : ""}
               </button>
             </div>
 
             {showImportInsumoEstoque && (
               <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.4)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:1000,padding:16}}>
-                <div style={{background:"#fff",borderRadius:10,padding:20,maxWidth:640,width:"100%",maxHeight:"85vh",overflowY:"auto"}}>
-                  <div style={{fontWeight:700,fontSize:14,color:"#334155",marginBottom:10}}>📥 Importar estoque de insumos (planilha)</div>
-                  <div style={{fontSize:12,color:"#666",marginBottom:12}}>
+                <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,padding:20,maxWidth:640,width:"100%",maxHeight:"85vh",overflowY:"auto"}}>
+                  <div style={{fontWeight:700,fontSize:14,color:"var(--t-fg-334155, #334155)",marginBottom:10}}>📥 Importar estoque de insumos (planilha)</div>
+                  <div style={{fontSize:12,color:"var(--t-fg-666666, #666)",marginBottom:12}}>
                     Arquivo .xlsx, .xls ou .csv com colunas: <b>Categoria</b> (Defensivos/Adubos/Foliares/Sementes), <b>Nome</b>, <b>Ingrediente Ativo</b> (opcional), <b>Unidade</b>, <b>Quantidade</b>, <b>Valor Total</b> (opcional — calcula o custo médio por unidade), <b>Obs</b> (opcional). Cada linha vira um item novo no estoque.
                   </div>
                   {!importInsumoPreview ? (
@@ -9139,39 +9205,39 @@ function App() {
                     }} style={{marginBottom:10}}/>
                   ) : (
                     <>
-                      <div style={{fontSize:12,color:"#334155",marginBottom:8}}>{importInsumoPreview.length} item(ns) prontos pra importar:</div>
+                      <div style={{fontSize:12,color:"var(--t-fg-334155, #334155)",marginBottom:8}}>{importInsumoPreview.length} item(ns) prontos pra importar:</div>
                       <div style={{overflowX:"auto",marginBottom:14}}>
                         <table style={{width:"100%",borderCollapse:"collapse",fontSize:11}}>
-                          <thead><tr style={{background:"#f5f5f5"}}>
+                          <thead><tr style={{background:"var(--t-bg-f5f5f5, #f5f5f5)"}}>
                             {["Categoria","Nome","Ing. Ativo","Unidade","Quantidade","Custo méd.","Obs"].map(h=>(
-                              <th key={h} style={{padding:"5px 7px",textAlign:"left",color:"#888",textTransform:"uppercase",fontSize:9,whiteSpace:"nowrap"}}>{h}</th>
+                              <th key={h} style={{padding:"5px 7px",textAlign:"left",color:"var(--t-fg-888888, #888)",textTransform:"uppercase",fontSize:9,whiteSpace:"nowrap"}}>{h}</th>
                             ))}
                           </tr></thead>
                           <tbody>
                             {importInsumoPreview.map((r,i)=>(
-                              <tr key={r.id} style={{background:i%2===0?"#fff":"#fafafa"}}>
+                              <tr key={r.id} style={{background:i%2===0?"var(--t-bg-ffffff, #fff)":"var(--t-bg-fafafa, #fafafa)"}}>
                                 <td style={{padding:"5px 7px"}}>{r.categoria}</td>
                                 <td style={{padding:"5px 7px",fontWeight:600}}>{r.nome}</td>
-                                <td style={{padding:"5px 7px",color:"#888"}}>{r.ingredienteAtivo||"—"}</td>
+                                <td style={{padding:"5px 7px",color:"var(--t-fg-888888, #888)"}}>{r.ingredienteAtivo||"—"}</td>
                                 <td style={{padding:"5px 7px"}}>{r.unidade}</td>
                                 <td style={{padding:"5px 7px",textAlign:"right"}}>{fmtN(r.quantidade,2)}</td>
                                 <td style={{padding:"5px 7px",textAlign:"right"}}>{r.custoMedio ? fmt(r.custoMedio) : "—"}</td>
-                                <td style={{padding:"5px 7px",color:"#888"}}>{r.obs||"—"}</td>
+                                <td style={{padding:"5px 7px",color:"var(--t-fg-888888, #888)"}}>{r.obs||"—"}</td>
                               </tr>
                             ))}
                           </tbody>
                         </table>
                       </div>
-                      <label style={{display:"flex",alignItems:"center",gap:6,fontSize:12,color:"#666",marginBottom:4,cursor:"pointer"}}>
+                      <label style={{display:"flex",alignItems:"center",gap:6,fontSize:12,color:"var(--t-fg-666666, #666)",marginBottom:4,cursor:"pointer"}}>
                         <input type="checkbox" checked={importInsumoSubstituir} onChange={e=>setImportInsumoSubstituir(e.target.checked)}/>
                         Substituir todo o estoque atual ({insumosEstoqueRecords.length} item(ns)) por esses — em vez de só adicionar
                       </label>
                     </>
                   )}
-                  {importInsumoErro && <div style={{fontSize:12,color:"#c62828",marginBottom:10}}>{importInsumoErro}</div>}
+                  {importInsumoErro && <div style={{fontSize:12,color:"var(--t-fg-c62828, #c62828)",marginBottom:10}}>{importInsumoErro}</div>}
                   <div style={{display:"flex",justifyContent:"flex-end",gap:8}}>
                     <button onClick={()=>{setShowImportInsumoEstoque(false);setImportInsumoPreview(null);setImportInsumoErro("");setImportInsumoSubstituir(false);}}
-                      style={{padding:"7px 14px",background:"#eee",border:"none",borderRadius:6,fontSize:12,cursor:"pointer"}}>Cancelar</button>
+                      style={{padding:"7px 14px",background:"var(--t-bg-eeeeee, #eee)",border:"none",borderRadius:6,fontSize:12,cursor:"pointer"}}>Cancelar</button>
                     {importInsumoPreview && (
                       <button onClick={()=>{
                         if (importInsumoSubstituir && !window.confirm(`Isso vai APAGAR os ${insumosEstoqueRecords.length} item(ns) atuais do estoque e colocar só os ${importInsumoPreview.length} importados agora. Confirma?`)) return;
@@ -9186,9 +9252,9 @@ function App() {
 
             {showImportIA && (
               <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.4)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:1000,padding:16}}>
-                <div style={{background:"#fff",borderRadius:10,padding:20,maxWidth:640,width:"100%",maxHeight:"85vh",overflowY:"auto"}}>
-                  <div style={{fontWeight:700,fontSize:14,color:"#334155",marginBottom:10}}>🧪 Atualizar Ingrediente Ativo</div>
-                  <div style={{fontSize:12,color:"#666",marginBottom:12}}>
+                <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,padding:20,maxWidth:640,width:"100%",maxHeight:"85vh",overflowY:"auto"}}>
+                  <div style={{fontWeight:700,fontSize:14,color:"var(--t-fg-334155, #334155)",marginBottom:10}}>🧪 Atualizar Ingrediente Ativo</div>
+                  <div style={{fontSize:12,color:"var(--t-fg-666666, #666)",marginBottom:12}}>
                     Arquivo .xlsx, .xls ou .csv com colunas <b>Nome</b> e <b>Ingrediente Ativo</b>. Casa pelo nome com os itens já cadastrados no estoque e atualiza só o Ingrediente Ativo — quantidade, valor e o resto ficam intocados. Item sem correspondência no estoque é ignorado.
                   </div>
                   {!importIAPreview ? (
@@ -9212,22 +9278,22 @@ function App() {
                     }} style={{marginBottom:10}}/>
                   ) : (
                     <>
-                      <div style={{fontSize:12,color:"#334155",marginBottom:8}}>
+                      <div style={{fontSize:12,color:"var(--t-fg-334155, #334155)",marginBottom:8}}>
                         {importIAPreview.filter(l=>l.matchIdx>=0).length} de {importIAPreview.length} linha(s) encontraram item correspondente no estoque:
                       </div>
                       <div style={{overflowX:"auto",marginBottom:14}}>
                         <table style={{width:"100%",borderCollapse:"collapse",fontSize:11}}>
-                          <thead><tr style={{background:"#f5f5f5"}}>
+                          <thead><tr style={{background:"var(--t-bg-f5f5f5, #f5f5f5)"}}>
                             {["","Nome","Ingrediente Ativo"].map(h=>(
-                              <th key={h} style={{padding:"5px 7px",textAlign:"left",color:"#888",textTransform:"uppercase",fontSize:9,whiteSpace:"nowrap"}}>{h}</th>
+                              <th key={h} style={{padding:"5px 7px",textAlign:"left",color:"var(--t-fg-888888, #888)",textTransform:"uppercase",fontSize:9,whiteSpace:"nowrap"}}>{h}</th>
                             ))}
                           </tr></thead>
                           <tbody>
                             {importIAPreview.map((l,i)=>(
-                              <tr key={i} style={{background:i%2===0?"#fff":"#fafafa",opacity:l.matchIdx>=0?1:0.5}}>
+                              <tr key={i} style={{background:i%2===0?"var(--t-bg-ffffff, #fff)":"var(--t-bg-fafafa, #fafafa)",opacity:l.matchIdx>=0?1:0.5}}>
                                 <td style={{padding:"5px 7px"}}>{l.matchIdx>=0?"✓":"⚠"}</td>
                                 <td style={{padding:"5px 7px",fontWeight:600}}>{l.nome}</td>
-                                <td style={{padding:"5px 7px",color:"#888"}}>{l.ingredienteAtivo||"—"}</td>
+                                <td style={{padding:"5px 7px",color:"var(--t-fg-888888, #888)"}}>{l.ingredienteAtivo||"—"}</td>
                               </tr>
                             ))}
                           </tbody>
@@ -9235,10 +9301,10 @@ function App() {
                       </div>
                     </>
                   )}
-                  {importIAErro && <div style={{fontSize:12,color:"#c62828",marginBottom:10}}>{importIAErro}</div>}
+                  {importIAErro && <div style={{fontSize:12,color:"var(--t-fg-c62828, #c62828)",marginBottom:10}}>{importIAErro}</div>}
                   <div style={{display:"flex",justifyContent:"flex-end",gap:8}}>
                     <button onClick={()=>{setShowImportIA(false);setImportIAPreview(null);setImportIAErro("");}}
-                      style={{padding:"7px 14px",background:"#eee",border:"none",borderRadius:6,fontSize:12,cursor:"pointer"}}>Cancelar</button>
+                      style={{padding:"7px 14px",background:"var(--t-bg-eeeeee, #eee)",border:"none",borderRadius:6,fontSize:12,cursor:"pointer"}}>Cancelar</button>
                     {importIAPreview && (
                       <button onClick={()=>{
                         const porNome = {};
@@ -9259,21 +9325,21 @@ function App() {
                 "Preencher I.A." da Programação. Não vira item de estoque nem sincroniza. */}
             {showImportCatalogo && (
               <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.4)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:1000,padding:16}}>
-                <div style={{background:"#fff",borderRadius:10,padding:20,maxWidth:640,width:"100%",maxHeight:"85vh",overflowY:"auto"}}>
-                  <div style={{fontWeight:700,fontSize:14,color:"#5e35b1",marginBottom:10}}>📚 Catálogo de Ingrediente Ativo</div>
-                  <div style={{fontSize:12,color:"#666",marginBottom:12}}>
+                <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,padding:20,maxWidth:640,width:"100%",maxHeight:"85vh",overflowY:"auto"}}>
+                  <div style={{fontWeight:700,fontSize:14,color:"var(--t-fg-5e35b1, #5e35b1)",marginBottom:10}}>📚 Catálogo de Ingrediente Ativo</div>
+                  <div style={{fontSize:12,color:"var(--t-fg-666666, #666)",marginBottom:12}}>
                     Arquivo .xlsx, .xls ou .csv com colunas <b>Nome</b> (ou Produto) e <b>Ingrediente Ativo</b> — por exemplo a lista do Agrofit com os produtos registrados no Brasil.
                     Isso <b>não</b> vira item de estoque: fica só como lista de consulta pro botão <b>🧪 Preencher I.A.</b> da Programação.
                     Importar de novo substitui o catálogo inteiro. Ele fica guardado neste aparelho, então precisa ser importado uma vez em cada um.
                     {catalogoIA.length>0 && (()=>{
                       const amb = catalogoIA.filter(i=>i.amb);
                       return (
-                        <div style={{marginTop:8,padding:"8px 10px",background:"#f3e5f5",borderRadius:6,color:"#4a148c"}}>
+                        <div style={{marginTop:8,padding:"8px 10px",background:"var(--t-bg-f3e5f5, #f3e5f5)",borderRadius:6,color:"var(--t-fg-4a148c, #4a148c)"}}>
                           <div>Catálogo atual: <b>{(catalogoIA.length-amb.length).toLocaleString("pt-BR")}</b> produto(s) utilizáveis
-                            {amb.length>0 && <> · <b style={{color:"#c62828"}}>{amb.length.toLocaleString("pt-BR")}</b> com ingrediente conflitante (não são usados)</>}
+                            {amb.length>0 && <> · <b style={{color:"var(--t-fg-c62828, #c62828)"}}>{amb.length.toLocaleString("pt-BR")}</b> com ingrediente conflitante (não são usados)</>}
                           </div>
                           {amb.length>0 && (
-                            <div style={{marginTop:4,fontSize:11,color:"#7b1fa2"}}>
+                            <div style={{marginTop:4,fontSize:11,color:"var(--t-fg-7b1fa2, #7b1fa2)"}}>
                               Ex.: {amb.slice(0,4).map(i=>i.nome).join(", ")}{amb.length>4?"…":""} — o mesmo nome aparece no arquivo com composições diferentes.
                             </div>
                           )}
@@ -9282,17 +9348,17 @@ function App() {
                           <div style={{marginTop:8}}>
                             <input value={buscaCatalogo} onChange={e=>setBuscaCatalogo(e.target.value)}
                               placeholder="Procurar um produto no catálogo (ex: aprove)"
-                              style={{width:"100%",padding:"6px 10px",fontSize:12,border:"1px solid #ce93d8",borderRadius:6,outline:"none"}}/>
+                              style={{width:"100%",padding:"6px 10px",fontSize:12,border:"1px solid var(--t-bd-ce93d8, #ce93d8)",borderRadius:6,outline:"none"}}/>
                             {buscaCatalogo.trim().length>1 && (()=>{
                               const alvo = normalizarNome(buscaCatalogo);
                               const achados = catalogoIA.filter(i => normalizarNome(i.nome).includes(alvo)).slice(0,12);
                               return (
-                                <div style={{marginTop:6,background:"#fff",borderRadius:6,padding:"6px 8px",maxHeight:180,overflowY:"auto"}}>
+                                <div style={{marginTop:6,background:"var(--t-bg-ffffff, #fff)",borderRadius:6,padding:"6px 8px",maxHeight:180,overflowY:"auto"}}>
                                   {achados.length===0
-                                    ? <div style={{fontSize:11,color:"#c62828"}}>Nenhum produto com esse nome no catálogo — por isso o campo fica em branco (ou o I.A. veio do estoque / de outro produto da Programação).</div>
+                                    ? <div style={{fontSize:11,color:"var(--t-fg-c62828, #c62828)"}}>Nenhum produto com esse nome no catálogo — por isso o campo fica em branco (ou o I.A. veio do estoque / de outro produto da Programação).</div>
                                     : achados.map((i,k)=>(
-                                        <div key={k} style={{fontSize:11,padding:"3px 0",borderBottom:k<achados.length-1?"1px solid #f0f0f0":"none"}}>
-                                          <b>{i.amb?"⚠ ":""}{i.nome}</b> — <span style={{color:i.amb?"#c62828":"#555"}}>{i.ia}</span>
+                                        <div key={k} style={{fontSize:11,padding:"3px 0",borderBottom:k<achados.length-1?"1px solid var(--t-bd-f0f0f0, #f0f0f0)":"none"}}>
+                                          <b>{i.amb?"⚠ ":""}{i.nome}</b> — <span style={{color:i.amb?"var(--t-fg-c62828, #c62828)":"var(--t-fg-555555, #555)"}}>{i.ia}</span>
                                         </div>
                                       ))}
                                 </div>
@@ -9304,7 +9370,7 @@ function App() {
                               style={{padding:"4px 10px",background:"#5e35b1",border:"none",borderRadius:5,color:"#fff",fontSize:11,cursor:"pointer"}}>📊 Baixar catálogo limpo</button>
                             {amb.length>0 && (
                               <button onClick={()=>exportarCatalogoIA(true)}
-                                style={{padding:"4px 10px",background:"none",border:"1px solid #ce93d8",borderRadius:5,color:"#6a1b9a",fontSize:11,cursor:"pointer"}}>⚠ Baixar os conflitantes ({amb.length})</button>
+                                style={{padding:"4px 10px",background:"none",border:"1px solid var(--t-bd-ce93d8, #ce93d8)",borderRadius:5,color:"var(--t-fg-6a1b9a, #6a1b9a)",fontSize:11,cursor:"pointer"}}>⚠ Baixar os conflitantes ({amb.length})</button>
                             )}
                           </div>
                         </div>
@@ -9382,7 +9448,7 @@ function App() {
                       setImportCatalogoProcessando(null);
                     }} style={{marginBottom:10}}/>
                     {importCatalogoProcessando && (
-                      <div style={{fontSize:12,color:"#5e35b1",marginBottom:10}}>
+                      <div style={{fontSize:12,color:"var(--t-fg-5e35b1, #5e35b1)",marginBottom:10}}>
                         ⏳ {importCatalogoProcessando.etapa==="lendo"
                           ? (importCatalogoProcessando.total
                               ? `Lendo o arquivo… ${(importCatalogoProcessando.feitas/1024/1024).toFixed(1)} de ${(importCatalogoProcessando.total/1024/1024).toFixed(1)} MB`
@@ -9395,26 +9461,26 @@ function App() {
                       {(()=>{
                         const amb = importCatalogoPreview.filter(l=>l.amb).length;
                         return (
-                          <div style={{fontSize:12,color:"#334155",marginBottom:8}}>
+                          <div style={{fontSize:12,color:"var(--t-fg-334155, #334155)",marginBottom:8}}>
                             <b>{importCatalogoLidas.toLocaleString("pt-BR")}</b> linha(s) lida(s) →{" "}
                             <b>{(importCatalogoPreview.length-amb).toLocaleString("pt-BR")}</b> produto(s) utilizáveis
-                            {amb>0 && <> e <b style={{color:"#c62828"}}>{amb.toLocaleString("pt-BR")}</b> com o mesmo nome em composições diferentes (guardados, mas nunca usados pra preencher)</>}.
+                            {amb>0 && <> e <b style={{color:"var(--t-fg-c62828, #c62828)"}}>{amb.toLocaleString("pt-BR")}</b> com o mesmo nome em composições diferentes (guardados, mas nunca usados pra preencher)</>}.
                             {" "}Amostra:
                           </div>
                         );
                       })()}
                       <div style={{overflowX:"auto",marginBottom:14}}>
                         <table style={{width:"100%",borderCollapse:"collapse",fontSize:11}}>
-                          <thead><tr style={{background:"#f5f5f5"}}>
+                          <thead><tr style={{background:"var(--t-bg-f5f5f5, #f5f5f5)"}}>
                             {["Nome","Ingrediente Ativo"].map(h=>(
-                              <th key={h} style={{padding:"5px 7px",textAlign:"left",color:"#888",textTransform:"uppercase",fontSize:9,whiteSpace:"nowrap"}}>{h}</th>
+                              <th key={h} style={{padding:"5px 7px",textAlign:"left",color:"var(--t-fg-888888, #888)",textTransform:"uppercase",fontSize:9,whiteSpace:"nowrap"}}>{h}</th>
                             ))}
                           </tr></thead>
                           <tbody>
                             {[...importCatalogoPreview].sort((a,b)=>(b.amb?1:0)-(a.amb?1:0)).slice(0,15).map((l,i)=>(
-                              <tr key={i} style={{background:i%2===0?"#fff":"#fafafa"}}>
+                              <tr key={i} style={{background:i%2===0?"var(--t-bg-ffffff, #fff)":"var(--t-bg-fafafa, #fafafa)"}}>
                                 <td style={{padding:"5px 7px",fontWeight:600}}>{l.amb?"⚠ ":""}{l.nome}</td>
-                                <td style={{padding:"5px 7px",color:l.amb?"#c62828":"#888"}}>{l.ia}</td>
+                                <td style={{padding:"5px 7px",color:l.amb?"var(--t-fg-c62828, #c62828)":"var(--t-fg-888888, #888)"}}>{l.ia}</td>
                               </tr>
                             ))}
                           </tbody>
@@ -9422,17 +9488,17 @@ function App() {
                       </div>
                     </>
                   )}
-                  {importCatalogoErro && <div style={{fontSize:12,color:"#c62828",marginBottom:10}}>{importCatalogoErro}</div>}
+                  {importCatalogoErro && <div style={{fontSize:12,color:"var(--t-fg-c62828, #c62828)",marginBottom:10}}>{importCatalogoErro}</div>}
                   <div style={{display:"flex",justifyContent:"space-between",gap:8}}>
                     <div>
                       {catalogoIA.length>0 && !importCatalogoPreview && (
                         <button onClick={()=>{ if(window.confirm(`Apagar o catálogo de ${catalogoIA.length.toLocaleString("pt-BR")} produto(s)?`)) setCatalogoIA([]); }}
-                          style={{padding:"7px 14px",background:"none",border:"1px solid #ef9a9a",borderRadius:6,color:"#c62828",fontSize:12,cursor:"pointer"}}>🗑 Apagar catálogo</button>
+                          style={{padding:"7px 14px",background:"none",border:"1px solid var(--t-bd-ef9a9a, #ef9a9a)",borderRadius:6,color:"var(--t-fg-c62828, #c62828)",fontSize:12,cursor:"pointer"}}>🗑 Apagar catálogo</button>
                       )}
                     </div>
                     <div style={{display:"flex",gap:8}}>
                       <button onClick={()=>{setShowImportCatalogo(false);setImportCatalogoPreview(null);setImportCatalogoErro("");}}
-                        style={{padding:"7px 14px",background:"#eee",border:"none",borderRadius:6,fontSize:12,cursor:"pointer"}}>Cancelar</button>
+                        style={{padding:"7px 14px",background:"var(--t-bg-eeeeee, #eee)",border:"none",borderRadius:6,fontSize:12,cursor:"pointer"}}>Cancelar</button>
                       {importCatalogoPreview && (
                         <button onClick={()=>{
                           setCatalogoIA(importCatalogoPreview);
@@ -9447,7 +9513,7 @@ function App() {
 
             {addingMovimentacao && (
               <div style={formCardSt}>
-                <div style={{fontWeight:700,fontSize:12,color:"#334155",marginBottom:10}}>Ajuste manual de estoque (entrada/saída avulsa)</div>
+                <div style={{fontWeight:700,fontSize:12,color:"var(--t-fg-334155, #334155)",marginBottom:10}}>Ajuste manual de estoque (entrada/saída avulsa)</div>
                 <div style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"flex-end"}}>
                   <div style={{flex:"2 1 220px"}}>
                     <label style={lblSt}>Produto</label>
@@ -9475,33 +9541,33 @@ function App() {
                   </div>
                   <button onClick={submitMovimentacao} style={{padding:"9px 18px",background:"#334155",border:"none",borderRadius:6,color:"#fff",fontSize:12,fontWeight:700,cursor:"pointer"}}>Confirmar</button>
                 </div>
-                {movimentacaoSubmitError && <div style={{marginTop:8,color:"#c62828",fontSize:12,fontWeight:600}}>⚠ {movimentacaoSubmitError}</div>}
+                {movimentacaoSubmitError && <div style={{marginTop:8,color:"var(--t-fg-c62828, #c62828)",fontSize:12,fontWeight:600}}>⚠ {movimentacaoSubmitError}</div>}
               </div>
             )}
 
-            <div style={{background:"#fff",borderRadius:6,overflow:"hidden",boxShadow:"0 1px 4px rgba(0,0,0,0.07)"}}>
+            <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:6,overflow:"hidden",boxShadow:"0 1px 4px rgba(0,0,0,0.07)"}}>
               <div style={{overflowX:"auto"}}>
               <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
                 <thead>
-                  <tr style={{background:"#f1f5f9"}}>
+                  <tr style={{background:"var(--t-bg-f1f5f9, #f1f5f9)"}}>
                     {["Categoria","Produto","Ing. Ativo","Unid.","Qtd.","Custo méd.","Valor Total",""].map(h=>(
-                      <th key={h} style={{padding:"7px 9px",textAlign:h==="Qtd."||h==="Custo méd."||h==="Valor Total"?"right":h===""?"center":"left",color:"#1e293b",fontSize:10,letterSpacing:1,textTransform:"uppercase",borderBottom:"1px solid #0002",whiteSpace:"nowrap"}}>{h}</th>
+                      <th key={h} style={{padding:"7px 9px",textAlign:h==="Qtd."||h==="Custo méd."||h==="Valor Total"?"right":h===""?"center":"left",color:"var(--t-fg-1e293b, #1e293b)",fontSize:10,letterSpacing:1,textTransform:"uppercase",borderBottom:"1px solid #0002",whiteSpace:"nowrap"}}>{h}</th>
                     ))}
                   </tr>
                 </thead>
                 <tbody>
                   {itensFiltrados.map((r,i)=>{
                     return (
-                      <tr key={r.id} style={{background:i%2===0?"#fff":"#fafafa"}}>
+                      <tr key={r.id} style={{background:i%2===0?"var(--t-bg-ffffff, #fff)":"var(--t-bg-fafafa, #fafafa)"}}>
                         <td style={{padding:"6px 9px"}}>
-                          <span style={{padding:"2px 8px",borderRadius:3,fontSize:10,fontWeight:600,color:COR_GRUPO_ESTOQUE[r.categoria]||"#555",background:COR_GRUPO_BG[r.categoria]||"#eee",border:`1px solid ${COR_GRUPO_ESTOQUE[r.categoria]||"#ccc"}33`}}>{r.categoria}</span>
+                          <span style={{padding:"2px 8px",borderRadius:3,fontSize:10,fontWeight:600,color:tc(COR_GRUPO_ESTOQUE[r.categoria],"fg")||"var(--t-fg-555555, #555)",background:tc(COR_GRUPO_BG[r.categoria],"bg")||"var(--t-bg-eeeeee, #eee)",border:`1px solid ${COR_GRUPO_ESTOQUE[r.categoria]||"var(--t-bd-cccccc, #ccc)"}33`}}>{r.categoria}</span>
                         </td>
                         <td style={{padding:"6px 9px",fontWeight:600}}><RecEditCell recKey={"insumoEstoque|"+r.id} field="nome" value={r.nome} onCommit={val=>updateRecordField(setInsumosEstoqueRecords,r.id,"nome",val)}/></td>
-                        <td style={{padding:"6px 9px",color:"#888",fontSize:11}}><RecEditCell recKey={"insumoEstoque|"+r.id} field="ingredienteAtivo" value={r.ingredienteAtivo} onCommit={val=>updateRecordField(setInsumosEstoqueRecords,r.id,"ingredienteAtivo",val)}/></td>
-                        <td style={{padding:"6px 9px",color:"#888"}}><RecEditCell recKey={"insumoEstoque|"+r.id} field="unidade" value={r.unidade} onCommit={val=>updateRecordField(setInsumosEstoqueRecords,r.id,"unidade",val)}/></td>
+                        <td style={{padding:"6px 9px",color:"var(--t-fg-888888, #888)",fontSize:11}}><RecEditCell recKey={"insumoEstoque|"+r.id} field="ingredienteAtivo" value={r.ingredienteAtivo} onCommit={val=>updateRecordField(setInsumosEstoqueRecords,r.id,"ingredienteAtivo",val)}/></td>
+                        <td style={{padding:"6px 9px",color:"var(--t-fg-888888, #888)"}}><RecEditCell recKey={"insumoEstoque|"+r.id} field="unidade" value={r.unidade} onCommit={val=>updateRecordField(setInsumosEstoqueRecords,r.id,"unidade",val)}/></td>
                         <td style={{padding:"6px 9px",textAlign:"right"}}><RecEditCell recKey={"insumoEstoque|"+r.id} field="quantidade" type="number" align="right" value={fmtN(r.quantidade,1)} onCommit={val=>updateRecordField(setInsumosEstoqueRecords,r.id,"quantidade",val,true)}/></td>
-                        <td style={{padding:"6px 9px",textAlign:"right",color:"#888"}}>{r.custoMedio ? fmt(r.custoMedio) : "—"}</td>
-                        <td style={{padding:"6px 9px",textAlign:"right",fontWeight:600,color:"#334155"}}>{r.custoMedio ? fmt((r.quantidade||0)*r.custoMedio) : "—"}</td>
+                        <td style={{padding:"6px 9px",textAlign:"right",color:"var(--t-fg-888888, #888)"}}>{r.custoMedio ? fmt(r.custoMedio) : "—"}</td>
+                        <td style={{padding:"6px 9px",textAlign:"right",fontWeight:600,color:"var(--t-fg-334155, #334155)"}}>{r.custoMedio ? fmt((r.quantidade||0)*r.custoMedio) : "—"}</td>
                         <td style={{padding:"6px 4px",textAlign:"center"}}>
                           <button onClick={()=>{if(window.confirm("Remover este item do estoque?"))deleteRecord(setInsumosEstoqueRecords,r.id);}} style={{background:"none",border:"none",cursor:"pointer",color:"#e57373",fontSize:14}}>✕</button>
                         </td>
@@ -9509,40 +9575,40 @@ function App() {
                     );
                   })}
                   {addingInsumoEstoque && (
-                    <tr style={{background:"#fffde7"}}>
+                    <tr style={{background:"var(--t-bg-fffde7, #fffde7)"}}>
                       <td style={{padding:"5px 6px"}}>
                         <select value={newInsumoEstoque.categoria} onChange={e=>setNewInsumoEstoque(p=>({...p,categoria:e.target.value}))}
-                          style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3}}>
+                          style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3}}>
                           {GRUPOS_ESTOQUE_INSUMOS.map(c=><option key={c} value={c}>{c}</option>)}
                         </select>
                       </td>
-                      <td style={{padding:"5px 6px"}}><input placeholder="Nome do produto" value={newInsumoEstoque.nome} onChange={e=>setNewInsumoEstoque(p=>({...p,nome:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3}}/></td>
+                      <td style={{padding:"5px 6px"}}><input placeholder="Nome do produto" value={newInsumoEstoque.nome} onChange={e=>setNewInsumoEstoque(p=>({...p,nome:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3}}/></td>
                       <td style={{padding:"5px 6px"}}>
                         <div style={{display:"flex",gap:3,alignItems:"center"}}>
-                          <input placeholder="Ing. ativo" value={newInsumoEstoque.ingredienteAtivo} onChange={e=>setNewInsumoEstoque(p=>({...p,ingredienteAtivo:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3}}/>
+                          <input placeholder="Ing. ativo" value={newInsumoEstoque.ingredienteAtivo} onChange={e=>setNewInsumoEstoque(p=>({...p,ingredienteAtivo:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3}}/>
                           <a href={agrofitSearchUrl(newInsumoEstoque.nome)} target="_blank" rel="noopener noreferrer" title="Buscar ingrediente ativo" style={{fontSize:13,textDecoration:"none",flexShrink:0}}>🔍</a>
                         </div>
                       </td>
                       <td style={{padding:"5px 6px"}}>
                         <select value={newInsumoEstoque.unidade} onChange={e=>setNewInsumoEstoque(p=>({...p,unidade:e.target.value}))}
-                          style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3}}>
+                          style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3}}>
                           {UNIDADES_ESTOQUE_INSUMOS.map(u=><option key={u} value={u}>{u}</option>)}
                         </select>
                       </td>
-                      <td style={{padding:"5px 6px"}}><input placeholder="Qtd." type="number" step="any" value={newInsumoEstoque.quantidade} onChange={e=>setNewInsumoEstoque(p=>({...p,quantidade:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3,textAlign:"right"}}/></td>
-                      <td style={{padding:"5px 6px",color:"#bbb",fontSize:10,textAlign:"center"}}>—</td>
-                      <td style={{padding:"5px 6px",color:"#bbb",fontSize:10,textAlign:"center"}}>—</td>
+                      <td style={{padding:"5px 6px"}}><input placeholder="Qtd." type="number" step="any" value={newInsumoEstoque.quantidade} onChange={e=>setNewInsumoEstoque(p=>({...p,quantidade:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3,textAlign:"right"}}/></td>
+                      <td style={{padding:"5px 6px",color:"var(--t-fg-bbbbbb, #bbb)",fontSize:10,textAlign:"center"}}>—</td>
+                      <td style={{padding:"5px 6px",color:"var(--t-fg-bbbbbb, #bbb)",fontSize:10,textAlign:"center"}}>—</td>
                       <td style={{padding:"5px 6px"}}>
                         <button onClick={submitInsumoEstoque} style={{background:"#334155",color:"#fff",border:"none",borderRadius:4,padding:"3px 8px",cursor:"pointer",fontSize:12,marginRight:3}}>✓</button>
-                        <button onClick={()=>{setAddingInsumoEstoque(false);setInsumoEstoqueSubmitError("");}} style={{background:"#eee",border:"none",borderRadius:4,padding:"3px 6px",cursor:"pointer",fontSize:12}}>✕</button>
+                        <button onClick={()=>{setAddingInsumoEstoque(false);setInsumoEstoqueSubmitError("");}} style={{background:"var(--t-bg-eeeeee, #eee)",border:"none",borderRadius:4,padding:"3px 6px",cursor:"pointer",fontSize:12}}>✕</button>
                       </td>
                     </tr>
                   )}
                   {addingInsumoEstoque && insumoEstoqueSubmitError && (
-                    <tr style={{background:"#fffde7"}}><td colSpan={8} style={{padding:"2px 9px 8px",color:"#c62828",fontSize:11,fontWeight:600}}>⚠ {insumoEstoqueSubmitError}</td></tr>
+                    <tr style={{background:"var(--t-bg-fffde7, #fffde7)"}}><td colSpan={8} style={{padding:"2px 9px 8px",color:"var(--t-fg-c62828, #c62828)",fontSize:11,fontWeight:600}}>⚠ {insumoEstoqueSubmitError}</td></tr>
                   )}
                   {itensFiltrados.length===0 && !addingInsumoEstoque && (
-                    <tr><td colSpan={8} style={{padding:"20px",textAlign:"center",color:"#bbb",fontSize:12}}>{busca||insumoEstoqueCatFiltro!=="Todas" ? "Nenhum item encontrado." : "Nenhum item cadastrado no estoque."}</td></tr>
+                    <tr><td colSpan={8} style={{padding:"20px",textAlign:"center",color:"var(--t-fg-bbbbbb, #bbb)",fontSize:12}}>{busca||insumoEstoqueCatFiltro!=="Todas" ? "Nenhum item encontrado." : "Nenhum item cadastrado no estoque."}</td></tr>
                   )}
                 </tbody>
               </table>
@@ -9551,27 +9617,27 @@ function App() {
 
             {movimentacoesEstoqueRecords.length>0 && (
               <div style={{marginTop:20}}>
-                <div style={{fontSize:13,fontWeight:700,color:"#334155",marginBottom:10}}>Últimos ajustes manuais</div>
-                <div style={{background:"#fff",borderRadius:6,overflow:"hidden",boxShadow:"0 1px 4px rgba(0,0,0,0.07)"}}>
+                <div style={{fontSize:13,fontWeight:700,color:"var(--t-fg-334155, #334155)",marginBottom:10}}>Últimos ajustes manuais</div>
+                <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:6,overflow:"hidden",boxShadow:"0 1px 4px rgba(0,0,0,0.07)"}}>
                   <div style={{overflowX:"auto"}}>
                   <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
                     <thead>
-                      <tr style={{background:"#f1f5f9"}}>
+                      <tr style={{background:"var(--t-bg-f1f5f9, #f1f5f9)"}}>
                         {["Data","Produto","Tipo","Qtd.","Antes","Depois","Motivo"].map(h=>(
-                          <th key={h} style={{padding:"6px 8px",textAlign:h==="Qtd."||h==="Antes"||h==="Depois"?"right":"left",color:"#334155",fontSize:10,letterSpacing:1,textTransform:"uppercase",whiteSpace:"nowrap"}}>{h}</th>
+                          <th key={h} style={{padding:"6px 8px",textAlign:h==="Qtd."||h==="Antes"||h==="Depois"?"right":"left",color:"var(--t-fg-334155, #334155)",fontSize:10,letterSpacing:1,textTransform:"uppercase",whiteSpace:"nowrap"}}>{h}</th>
                         ))}
                       </tr>
                     </thead>
                     <tbody>
                       {[...movimentacoesEstoqueRecords].sort((a,b)=>(b.id||"").localeCompare(a.id||"")).slice(0,20).map(m=>(
                         <tr key={m.id}>
-                          <td style={{padding:"6px 8px",color:"#888",fontSize:11,whiteSpace:"nowrap"}}>{m.data}</td>
+                          <td style={{padding:"6px 8px",color:"var(--t-fg-888888, #888)",fontSize:11,whiteSpace:"nowrap"}}>{m.data}</td>
                           <td style={{padding:"6px 8px",fontWeight:600}}>{m.nome}</td>
-                          <td style={{padding:"6px 8px",color:m.tipo==="Entrada"?"#2e7d32":"#c62828"}}>{m.tipo}</td>
+                          <td style={{padding:"6px 8px",color:m.tipo==="Entrada"?"var(--t-fg-2e7d32, #2e7d32)":"var(--t-fg-c62828, #c62828)"}}>{m.tipo}</td>
                           <td style={{padding:"6px 8px",textAlign:"right"}}>{m.tipo==="Entrada"?"+":"-"}{fmtN(m.quantidade,1)} {m.unidade}</td>
-                          <td style={{padding:"6px 8px",textAlign:"right",color:"#888"}}>{fmtN(m.estoqueAntes,1)}</td>
-                          <td style={{padding:"6px 8px",textAlign:"right",color:"#888"}}>{fmtN(m.estoqueDepois,1)}</td>
-                          <td style={{padding:"6px 8px",color:"#aaa",fontSize:11}}>{m.motivo||"—"}</td>
+                          <td style={{padding:"6px 8px",textAlign:"right",color:"var(--t-fg-888888, #888)"}}>{fmtN(m.estoqueAntes,1)}</td>
+                          <td style={{padding:"6px 8px",textAlign:"right",color:"var(--t-fg-888888, #888)"}}>{fmtN(m.estoqueDepois,1)}</td>
+                          <td style={{padding:"6px 8px",color:"var(--t-fg-aaaaaa, #aaa)",fontSize:11}}>{m.motivo||"—"}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -9589,25 +9655,25 @@ function App() {
               return (
                 <div>
                   <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(160px,1fr))",gap:12,marginBottom:14}}>
-                    <div style={cardSt}><div style={{fontSize:11,color:"#888"}}>Áreas cadastradas</div><div style={{fontSize:18,fontWeight:800,color:"#334155"}}>{areasRecords.length}</div></div>
-                    <div style={cardSt}><div style={{fontSize:11,color:"#888"}}>Área total</div><div style={{fontSize:18,fontWeight:800,color:"#334155"}}>{fmtN(areaTotalCadastrada,1)} ha</div></div>
+                    <div style={cardSt}><div style={{fontSize:11,color:"var(--t-fg-888888, #888)"}}>Áreas cadastradas</div><div style={{fontSize:18,fontWeight:800,color:"var(--t-fg-334155, #334155)"}}>{areasRecords.length}</div></div>
+                    <div style={cardSt}><div style={{fontSize:11,color:"var(--t-fg-888888, #888)"}}>Área total</div><div style={{fontSize:18,fontWeight:800,color:"var(--t-fg-334155, #334155)"}}>{fmtN(areaTotalCadastrada,1)} ha</div></div>
                   </div>
 
                   <div style={{display:"flex",marginBottom:14}}>
                     <button onClick={()=>{setAddingArea(a=>!a);setAreaSubmitError("");setAreaKmlMsg(null);}}
-                      style={{padding:"8px 16px",background:addingArea?"#eee":"#334155",border:"none",borderRadius:6,color:addingArea?"#555":"#fff",fontSize:12,fontWeight:700,cursor:"pointer"}}>
+                      style={{padding:"8px 16px",background:addingArea?"var(--t-bg-eeeeee, #eee)":"#334155",border:"none",borderRadius:6,color:addingArea?"var(--t-fg-555555, #555)":"#fff",fontSize:12,fontWeight:700,cursor:"pointer"}}>
                       {addingArea ? "✕ Cancelar" : "+ Nova área"}
                     </button>
                   </div>
 
                   {addingArea && (
                     <div style={formCardSt}>
-                      <div style={{fontWeight:700,fontSize:14,color:"#1e293b",marginBottom:14}}>Nova área (talhão)</div>
+                      <div style={{fontWeight:700,fontSize:14,color:"var(--t-fg-1e293b, #1e293b)",marginBottom:14}}>Nova área (talhão)</div>
                       <label style={lblSt}>Arquivo KML (opcional — se tiver mais de um talhão, importa todos de uma vez)</label>
                       <div style={{margin:"6px 0 4px"}}>
                         <input type="file" accept=".kml" onChange={handleAreaKmlUpload}/>
                       </div>
-                      {areaKmlMsg && <div style={{fontSize:12,marginBottom:10,color:areaKmlMsg.ok?"#2e7d32":"#c62828"}}>{areaKmlMsg.texto}</div>}
+                      {areaKmlMsg && <div style={{fontSize:12,marginBottom:10,color:areaKmlMsg.ok?"var(--t-fg-2e7d32, #2e7d32)":"var(--t-fg-c62828, #c62828)"}}>{areaKmlMsg.texto}</div>}
                       <div style={{display:"flex",gap:10,flexWrap:"wrap"}}>
                         <div style={{flex:"2 1 220px"}}>
                           <label style={lblSt}>Nome da área</label>
@@ -9622,39 +9688,39 @@ function App() {
                         <label style={lblSt}>Observação</label>
                         <input value={newArea.obs} onChange={e=>setNewArea(p=>({...p,obs:e.target.value}))} style={inpSt}/>
                       </div>
-                      {areaSubmitError && <div style={{marginTop:12,color:"#c62828",fontSize:12,fontWeight:600}}>⚠ {areaSubmitError}</div>}
+                      {areaSubmitError && <div style={{marginTop:12,color:"var(--t-fg-c62828, #c62828)",fontSize:12,fontWeight:600}}>⚠ {areaSubmitError}</div>}
                       <div style={{display:"flex",gap:10,marginTop:18}}>
                         <button onClick={()=>{setAddingArea(false);setAreaSubmitError("");setAreaKmlMsg(null);}}
-                          style={{padding:"12px 20px",background:"#f5f5f5",border:"none",borderRadius:4,fontSize:13,fontWeight:600,cursor:"pointer",color:"#666"}}>Cancelar</button>
+                          style={{padding:"12px 20px",background:"var(--t-bg-f5f5f5, #f5f5f5)",border:"none",borderRadius:4,fontSize:13,fontWeight:600,cursor:"pointer",color:"var(--t-fg-666666, #666)"}}>Cancelar</button>
                         <button onClick={submitArea}
                           style={{flex:1,padding:"12px 20px",background:"#334155",border:"none",borderRadius:4,color:"#fff",fontSize:13,fontWeight:700,cursor:"pointer"}}>✓ Salvar área</button>
                       </div>
                     </div>
                   )}
 
-                  <div style={{background:"#fff",borderRadius:6,overflow:"hidden",boxShadow:"0 1px 4px rgba(0,0,0,0.07)"}}>
+                  <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:6,overflow:"hidden",boxShadow:"0 1px 4px rgba(0,0,0,0.07)"}}>
                     <div style={{overflowX:"auto"}}>
                     <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
                       <thead>
-                        <tr style={{background:"#f1f5f9"}}>
+                        <tr style={{background:"var(--t-bg-f1f5f9, #f1f5f9)"}}>
                           {["Área","Ha","Obs",""].map(h=>(
-                            <th key={h} style={{padding:"7px 9px",textAlign:h==="Ha"?"right":h===""?"center":"left",color:"#1e293b",fontSize:10,letterSpacing:1,textTransform:"uppercase",whiteSpace:"nowrap"}}>{h}</th>
+                            <th key={h} style={{padding:"7px 9px",textAlign:h==="Ha"?"right":h===""?"center":"left",color:"var(--t-fg-1e293b, #1e293b)",fontSize:10,letterSpacing:1,textTransform:"uppercase",whiteSpace:"nowrap"}}>{h}</th>
                           ))}
                         </tr>
                       </thead>
                       <tbody>
                         {areasOrdenadas.map((a,i)=>(
-                          <tr key={a.id} style={{background:i%2===0?"#fff":"#fafafa"}}>
+                          <tr key={a.id} style={{background:i%2===0?"var(--t-bg-ffffff, #fff)":"var(--t-bg-fafafa, #fafafa)"}}>
                             <td style={{padding:"6px 9px",fontWeight:600}}><RecEditCell recKey={"area|"+a.id} field="nome" value={a.nome} onCommit={val=>updateRecordField(setAreasRecords,a.id,"nome",val)}/></td>
                             <td style={{padding:"6px 9px",textAlign:"right"}}><RecEditCell recKey={"area|"+a.id} field="areaHa" type="number" align="right" value={fmtN(a.areaHa,2)} onCommit={val=>updateRecordField(setAreasRecords,a.id,"areaHa",val,true)}/></td>
-                            <td style={{padding:"6px 9px",color:"#aaa",fontSize:11}}><RecEditCell recKey={"area|"+a.id} field="obs" value={a.obs} onCommit={val=>updateRecordField(setAreasRecords,a.id,"obs",val)}/></td>
+                            <td style={{padding:"6px 9px",color:"var(--t-fg-aaaaaa, #aaa)",fontSize:11}}><RecEditCell recKey={"area|"+a.id} field="obs" value={a.obs} onCommit={val=>updateRecordField(setAreasRecords,a.id,"obs",val)}/></td>
                             <td style={{padding:"6px 4px",textAlign:"center"}}>
                               <button onClick={()=>{if(window.confirm("Remover esta área? Safras e aplicações que já usam ela mantêm só o nome salvo."))deleteRecord(setAreasRecords,a.id);}} style={{background:"none",border:"none",cursor:"pointer",color:"#e57373",fontSize:14}}>✕</button>
                             </td>
                           </tr>
                         ))}
                         {areasOrdenadas.length===0 && (
-                          <tr><td colSpan={4} style={{padding:"20px",textAlign:"center",color:"#bbb",fontSize:12}}>Nenhuma área cadastrada ainda.</td></tr>
+                          <tr><td colSpan={4} style={{padding:"20px",textAlign:"center",color:"var(--t-fg-bbbbbb, #bbb)",fontSize:12}}>Nenhuma área cadastrada ainda.</td></tr>
                         )}
                       </tbody>
                     </table>
@@ -9671,14 +9737,14 @@ function App() {
                 <div>
                   <div style={{display:"flex",marginBottom:14}}>
                     <button onClick={()=>{setAddingCiclo(a=>!a);setCicloSubmitError("");}}
-                      style={{padding:"8px 16px",background:addingCiclo?"#eee":"#334155",border:"none",borderRadius:6,color:addingCiclo?"#555":"#fff",fontSize:12,fontWeight:700,cursor:"pointer"}}>
+                      style={{padding:"8px 16px",background:addingCiclo?"var(--t-bg-eeeeee, #eee)":"#334155",border:"none",borderRadius:6,color:addingCiclo?"var(--t-fg-555555, #555)":"#fff",fontSize:12,fontWeight:700,cursor:"pointer"}}>
                       {addingCiclo ? "✕ Cancelar" : "+ Nova safra"}
                     </button>
                   </div>
 
                   {addingCiclo && (
                     <div style={formCardSt}>
-                      <div style={{fontWeight:700,fontSize:14,color:"#1e293b",marginBottom:14}}>Nova safra</div>
+                      <div style={{fontWeight:700,fontSize:14,color:"var(--t-fg-1e293b, #1e293b)",marginBottom:14}}>Nova safra</div>
                       <div style={{display:"flex",gap:10,flexWrap:"wrap"}}>
                         <div style={{flex:"2 1 220px"}}>
                           <label style={lblSt}>Nome da safra</label>
@@ -9703,12 +9769,12 @@ function App() {
                             const sel = newCiclo.areaIds.includes(a.id);
                             return (
                               <button key={a.id} onClick={()=>toggleAreaCiclo(a.id)}
-                                style={{padding:"6px 12px",borderRadius:4,border:`1px solid ${sel?"#334155":"#ccc"}`,background:sel?"#334155":"#fff",color:sel?"#fff":"#444",fontSize:12,cursor:"pointer"}}>
+                                style={{padding:"6px 12px",borderRadius:4,border:`1px solid ${sel?"#334155":"var(--t-bd-cccccc, #ccc)"}`,background:sel?"#334155":"var(--t-bg-ffffff, #fff)",color:sel?"#fff":"var(--t-fg-444444, #444)",fontSize:12,cursor:"pointer"}}>
                                 {sel?"✓ ":""}{a.nome} ({fmtN(a.areaHa,1)} ha)
                               </button>
                             );
                           })}
-                          {areasRecords.length===0 && <div style={{color:"#bbb",fontSize:12}}>Cadastre áreas primeiro, na aba "Áreas".</div>}
+                          {areasRecords.length===0 && <div style={{color:"var(--t-fg-bbbbbb, #bbb)",fontSize:12}}>Cadastre áreas primeiro, na aba "Áreas".</div>}
                         </div>
                       </div>
 
@@ -9717,11 +9783,11 @@ function App() {
                         <input value={newCiclo.obs} onChange={e=>setNewCiclo(p=>({...p,obs:e.target.value}))} style={inpSt}/>
                       </div>
 
-                      {cicloSubmitError && <div style={{marginTop:12,color:"#c62828",fontSize:12,fontWeight:600}}>⚠ {cicloSubmitError}</div>}
+                      {cicloSubmitError && <div style={{marginTop:12,color:"var(--t-fg-c62828, #c62828)",fontSize:12,fontWeight:600}}>⚠ {cicloSubmitError}</div>}
 
                       <div style={{display:"flex",gap:10,marginTop:18}}>
                         <button onClick={()=>{setAddingCiclo(false);setCicloSubmitError("");}}
-                          style={{padding:"12px 20px",background:"#f5f5f5",border:"none",borderRadius:4,fontSize:13,fontWeight:600,cursor:"pointer",color:"#666"}}>Cancelar</button>
+                          style={{padding:"12px 20px",background:"var(--t-bg-f5f5f5, #f5f5f5)",border:"none",borderRadius:4,fontSize:13,fontWeight:600,cursor:"pointer",color:"var(--t-fg-666666, #666)"}}>Cancelar</button>
                         <button onClick={submitCiclo}
                           style={{flex:1,padding:"12px 20px",background:"#334155",border:"none",borderRadius:4,color:"#fff",fontSize:13,fontWeight:700,cursor:"pointer"}}>✓ Salvar safra</button>
                       </div>
@@ -9729,7 +9795,7 @@ function App() {
                   )}
 
                   {ciclosOrdenados.length===0 && (
-                    <div style={{background:"#fff",borderRadius:6,padding:20,textAlign:"center",color:"#bbb",fontSize:12,boxShadow:"0 1px 4px rgba(0,0,0,0.07)"}}>Nenhuma safra cadastrada ainda.</div>
+                    <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:6,padding:20,textAlign:"center",color:"var(--t-fg-bbbbbb, #bbb)",fontSize:12,boxShadow:"0 1px 4px rgba(0,0,0,0.07)"}}>Nenhuma safra cadastrada ainda.</div>
                   )}
                   {ciclosOrdenados.map(c=>{
                     const areasDoCiclo = areasRecords.filter(a=>(c.areaIds||[]).includes(a.id));
@@ -9739,25 +9805,25 @@ function App() {
                       .reduce((s,ap)=>s+(ap.itens||[]).reduce((s2,it)=>s2+(it.custoTotal||0),0),0);
                     const aberto = expandedCicloId===c.id;
                     return (
-                      <div key={c.id} style={{background:"#fff",borderRadius:6,marginBottom:8,boxShadow:"0 1px 4px rgba(0,0,0,0.07)",overflow:"hidden"}}>
+                      <div key={c.id} style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:6,marginBottom:8,boxShadow:"0 1px 4px rgba(0,0,0,0.07)",overflow:"hidden"}}>
                         <div onClick={()=>setExpandedCicloId(id=>id===c.id?null:c.id)} style={{padding:"12px 16px",cursor:"pointer",display:"flex",justifyContent:"space-between",alignItems:"center",gap:10,flexWrap:"wrap"}}>
                           <div>
-                            <div style={{fontWeight:700,color:"#1a3a1a"}}>{aberto?"▼":"▶"} {c.nome}</div>
-                            <div style={{fontSize:11,color:"#888",marginTop:2}}>{c.cultura} · {fmtN(areaTotalCiclo,1)} ha em {areasDoCiclo.length} área(s) · {aplicacoesDoCiclo.length} aplicação(ões)</div>
+                            <div style={{fontWeight:700,color:"var(--t-fg-1a3a1a, #1a3a1a)"}}>{aberto?"▼":"▶"} {c.nome}</div>
+                            <div style={{fontSize:11,color:"var(--t-fg-888888, #888)",marginTop:2}}>{c.cultura} · {fmtN(areaTotalCiclo,1)} ha em {areasDoCiclo.length} área(s) · {aplicacoesDoCiclo.length} aplicação(ões)</div>
                           </div>
                           <div style={{display:"flex",gap:8,alignItems:"center"}}>
-                            {custoTotalCiclo>0 && <span style={{fontSize:12,fontWeight:700,color:"#1e293b"}}>{fmt(custoTotalCiclo)}</span>}
-                            <span style={{padding:"3px 10px",borderRadius:4,fontSize:10,fontWeight:700,background:c.status==="Ativa"?"#e8f5e9":"#eee",color:c.status==="Ativa"?"#2e7d32":"#888"}}>{c.status}</span>
+                            {custoTotalCiclo>0 && <span style={{fontSize:12,fontWeight:700,color:"var(--t-fg-1e293b, #1e293b)"}}>{fmt(custoTotalCiclo)}</span>}
+                            <span style={{padding:"3px 10px",borderRadius:4,fontSize:10,fontWeight:700,background:c.status==="Ativa"?"var(--t-bg-e8f5e9, #e8f5e9)":"var(--t-bg-eeeeee, #eee)",color:c.status==="Ativa"?"var(--t-fg-2e7d32, #2e7d32)":"var(--t-fg-888888, #888)"}}>{c.status}</span>
                           </div>
                         </div>
                         {aberto && (
                           <div style={{padding:"0 16px 14px"}}>
-                            <div style={{fontSize:12,color:"#888",marginBottom:8}}>Áreas: {areasDoCiclo.map(a=>a.nome).join(", ")||"—"}</div>
-                            {c.obs && <div style={{fontSize:12,color:"#888",fontStyle:"italic",marginBottom:8}}>Obs: {c.obs}</div>}
+                            <div style={{fontSize:12,color:"var(--t-fg-888888, #888)",marginBottom:8}}>Áreas: {areasDoCiclo.map(a=>a.nome).join(", ")||"—"}</div>
+                            {c.obs && <div style={{fontSize:12,color:"var(--t-fg-888888, #888)",fontStyle:"italic",marginBottom:8}}>Obs: {c.obs}</div>}
                             <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
                               {c.status==="Ativa"
-                                ? <button onClick={()=>encerrarCiclo(c.id)} style={{padding:"6px 12px",background:"none",border:"1px solid #bbb",color:"#666",borderRadius:6,fontSize:11,cursor:"pointer"}}>Encerrar safra</button>
-                                : <button onClick={()=>reabrirCiclo(c.id)} style={{padding:"6px 12px",background:"none",border:"1px solid #2e7d32",color:"#2e7d32",borderRadius:6,fontSize:11,cursor:"pointer"}}>Reabrir safra</button>}
+                                ? <button onClick={()=>encerrarCiclo(c.id)} style={{padding:"6px 12px",background:"none",border:"1px solid var(--t-bd-bbbbbb, #bbb)",color:"var(--t-fg-666666, #666)",borderRadius:6,fontSize:11,cursor:"pointer"}}>Encerrar safra</button>
+                                : <button onClick={()=>reabrirCiclo(c.id)} style={{padding:"6px 12px",background:"none",border:"1px solid #2e7d32",color:"var(--t-fg-2e7d32, #2e7d32)",borderRadius:6,fontSize:11,cursor:"pointer"}}>Reabrir safra</button>}
                               <button onClick={()=>{if(window.confirm("Remover esta safra? As aplicações vinculadas continuam existindo, só perdem o vínculo."))deleteRecord(setCiclosRecords,c.id);}}
                                 style={{padding:"6px 12px",background:"none",border:"1px solid #e57373",color:"#e57373",borderRadius:6,fontSize:11,cursor:"pointer"}}>Remover</button>
                             </div>
@@ -9778,20 +9844,20 @@ function App() {
               return (
                 <div>
                   <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(160px,1fr))",gap:12,marginBottom:14}}>
-                    <div style={cardSt}><div style={{fontSize:11,color:"#888"}}>Notas lançadas</div><div style={{fontSize:18,fontWeight:800,color:"#334155"}}>{notasFiscaisRecords.length}</div></div>
-                    <div style={cardSt}><div style={{fontSize:11,color:"#888"}}>Valor total comprado</div><div style={{fontSize:18,fontWeight:800,color:"#334155"}}>{fmt(totalGeralNotas)}</div></div>
+                    <div style={cardSt}><div style={{fontSize:11,color:"var(--t-fg-888888, #888)"}}>Notas lançadas</div><div style={{fontSize:18,fontWeight:800,color:"var(--t-fg-334155, #334155)"}}>{notasFiscaisRecords.length}</div></div>
+                    <div style={cardSt}><div style={{fontSize:11,color:"var(--t-fg-888888, #888)"}}>Valor total comprado</div><div style={{fontSize:18,fontWeight:800,color:"var(--t-fg-334155, #334155)"}}>{fmt(totalGeralNotas)}</div></div>
                   </div>
 
                   <div style={{display:"flex",marginBottom:14}}>
                     <button onClick={()=>{setAddingNota(a=>!a);setNotaSubmitError("");}}
-                      style={{padding:"8px 16px",background:addingNota?"#eee":"#334155",border:"none",borderRadius:6,color:addingNota?"#555":"#fff",fontSize:12,fontWeight:700,cursor:"pointer"}}>
+                      style={{padding:"8px 16px",background:addingNota?"var(--t-bg-eeeeee, #eee)":"#334155",border:"none",borderRadius:6,color:addingNota?"var(--t-fg-555555, #555)":"#fff",fontSize:12,fontWeight:700,cursor:"pointer"}}>
                       {addingNota ? "✕ Cancelar" : "+ Nova nota fiscal"}
                     </button>
                   </div>
 
                   {addingNota && (
                     <div style={formCardSt}>
-                      <div style={{fontWeight:700,fontSize:14,color:"#1e293b",marginBottom:14}}>Nova nota fiscal</div>
+                      <div style={{fontWeight:700,fontSize:14,color:"var(--t-fg-1e293b, #1e293b)",marginBottom:14}}>Nova nota fiscal</div>
                       <div style={{display:"flex",gap:10,flexWrap:"wrap"}}>
                         <div style={{flex:"2 1 200px"}}>
                           <label style={lblSt}>Fornecedor</label>
@@ -9807,21 +9873,21 @@ function App() {
                         </div>
                       </div>
 
-                      <div style={{marginTop:18,fontWeight:700,fontSize:12,color:"#1e293b"}}>Produtos da nota</div>
+                      <div style={{marginTop:18,fontWeight:700,fontSize:12,color:"var(--t-fg-1e293b, #1e293b)"}}>Produtos da nota</div>
                       {newNota.itens.length>0 && (
                         <div style={{overflowX:"auto",marginTop:8}}>
                         <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
                           <thead>
-                            <tr style={{background:"#f1f5f9"}}>
+                            <tr style={{background:"var(--t-bg-f1f5f9, #f1f5f9)"}}>
                               {["Produto","Preço unit.","Qtd.","Valor total",""].map(h=>(
-                                <th key={h} style={{padding:"6px 8px",textAlign:h==="Produto"?"left":h===""?"center":"right",color:"#1e293b",fontSize:10,letterSpacing:1,textTransform:"uppercase",whiteSpace:"nowrap"}}>{h}</th>
+                                <th key={h} style={{padding:"6px 8px",textAlign:h==="Produto"?"left":h===""?"center":"right",color:"var(--t-fg-1e293b, #1e293b)",fontSize:10,letterSpacing:1,textTransform:"uppercase",whiteSpace:"nowrap"}}>{h}</th>
                               ))}
                             </tr>
                           </thead>
                           <tbody>
                             {newNota.itens.map((it,idx)=>(
-                              <tr key={idx} style={{background:idx%2===0?"#fff":"#fafafa"}}>
-                                <td style={{padding:"6px 8px",fontWeight:600}}>{it.nome} {!it.produtoId && <span style={{fontSize:10,color:"#334155"}}>(novo)</span>}</td>
+                              <tr key={idx} style={{background:idx%2===0?"var(--t-bg-ffffff, #fff)":"var(--t-bg-fafafa, #fafafa)"}}>
+                                <td style={{padding:"6px 8px",fontWeight:600}}>{it.nome} {!it.produtoId && <span style={{fontSize:10,color:"var(--t-fg-334155, #334155)"}}>(novo)</span>}</td>
                                 <td style={{padding:"6px 8px",textAlign:"right"}}>{fmt(it.precoUnitario)}/{it.unidade}</td>
                                 <td style={{padding:"6px 8px",textAlign:"right"}}>{fmtN(it.quantidade,1)} {it.unidade}</td>
                                 <td style={{padding:"6px 8px",textAlign:"right",fontWeight:700}}>{fmt(it.valorTotal)}</td>
@@ -9835,7 +9901,7 @@ function App() {
                         </div>
                       )}
 
-                      <div style={{background:"#f5f5f5",borderRadius:4,padding:12,marginTop:10}}>
+                      <div style={{background:"var(--t-bg-f5f5f5, #f5f5f5)",borderRadius:4,padding:12,marginTop:10}}>
                         <div style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"flex-end"}}>
                           <div style={{flex:"2 1 220px"}}>
                             <label style={lblSt}>Produto</label>
@@ -9880,8 +9946,8 @@ function App() {
                             <label style={lblSt}>Quantidade</label>
                             <input type="number" step="any" value={novoItemNota.quantidade} onChange={e=>setNovoItemNota(p=>({...p,quantidade:e.target.value}))} style={inpSt}/>
                           </div>
-                          <div style={{flex:"1 1 110px",fontSize:12,color:"#666"}}>Total: <strong>{fmt(precoAtualItem)}</strong></div>
-                          <button onClick={addItemNota} style={{padding:"9px 18px",background:"none",border:"1px dashed #334155",color:"#334155",borderRadius:6,fontSize:12,cursor:"pointer"}}>+ Adicionar</button>
+                          <div style={{flex:"1 1 110px",fontSize:12,color:"var(--t-fg-666666, #666)"}}>Total: <strong>{fmt(precoAtualItem)}</strong></div>
+                          <button onClick={addItemNota} style={{padding:"9px 18px",background:"none",border:"1px dashed #334155",color:"var(--t-fg-334155, #334155)",borderRadius:6,fontSize:12,cursor:"pointer"}}>+ Adicionar</button>
                         </div>
                       </div>
 
@@ -9890,11 +9956,11 @@ function App() {
                         <input value={newNota.obs} onChange={e=>setNewNota(p=>({...p,obs:e.target.value}))} style={inpSt}/>
                       </div>
 
-                      {notaSubmitError && <div style={{marginTop:12,color:"#c62828",fontSize:12,fontWeight:600}}>⚠ {notaSubmitError}</div>}
+                      {notaSubmitError && <div style={{marginTop:12,color:"var(--t-fg-c62828, #c62828)",fontSize:12,fontWeight:600}}>⚠ {notaSubmitError}</div>}
 
                       <div style={{display:"flex",gap:10,marginTop:18}}>
                         <button onClick={()=>{setAddingNota(false);setNotaSubmitError("");}}
-                          style={{padding:"12px 20px",background:"#f5f5f5",border:"none",borderRadius:4,fontSize:13,fontWeight:600,cursor:"pointer",color:"#666"}}>Cancelar</button>
+                          style={{padding:"12px 20px",background:"var(--t-bg-f5f5f5, #f5f5f5)",border:"none",borderRadius:4,fontSize:13,fontWeight:600,cursor:"pointer",color:"var(--t-fg-666666, #666)"}}>Cancelar</button>
                         <button onClick={submitNota}
                           style={{flex:1,padding:"12px 20px",background:"#334155",border:"none",borderRadius:4,color:"#fff",fontSize:13,fontWeight:700,cursor:"pointer"}}>✓ Salvar nota e dar entrada no estoque</button>
                       </div>
@@ -9902,27 +9968,27 @@ function App() {
                   )}
 
                   {notasOrdenadas.length===0 && (
-                    <div style={{background:"#fff",borderRadius:6,padding:20,textAlign:"center",color:"#bbb",fontSize:12,boxShadow:"0 1px 4px rgba(0,0,0,0.07)"}}>Nenhuma nota fiscal lançada ainda.</div>
+                    <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:6,padding:20,textAlign:"center",color:"var(--t-fg-bbbbbb, #bbb)",fontSize:12,boxShadow:"0 1px 4px rgba(0,0,0,0.07)"}}>Nenhuma nota fiscal lançada ainda.</div>
                   )}
                   {notasOrdenadas.map(n=>{
                     const aberta = expandedNotaId===n.id;
                     return (
-                      <div key={n.id} style={{background:"#fff",borderRadius:6,marginBottom:8,boxShadow:"0 1px 4px rgba(0,0,0,0.07)",overflow:"hidden"}}>
+                      <div key={n.id} style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:6,marginBottom:8,boxShadow:"0 1px 4px rgba(0,0,0,0.07)",overflow:"hidden"}}>
                         <div onClick={()=>setExpandedNotaId(id=>id===n.id?null:n.id)} style={{padding:"12px 16px",cursor:"pointer",display:"flex",justifyContent:"space-between",alignItems:"center",gap:10,flexWrap:"wrap"}}>
                           <div>
-                            <div style={{fontWeight:700,color:"#1a3a1a"}}>{aberta?"▼":"▶"} {n.fornecedor} {n.numero && `· NF ${n.numero}`}</div>
-                            <div style={{fontSize:11,color:"#888",marginTop:2}}>{n.data} · {(n.itens||[]).length} produto(s)</div>
+                            <div style={{fontWeight:700,color:"var(--t-fg-1a3a1a, #1a3a1a)"}}>{aberta?"▼":"▶"} {n.fornecedor} {n.numero && `· NF ${n.numero}`}</div>
+                            <div style={{fontSize:11,color:"var(--t-fg-888888, #888)",marginTop:2}}>{n.data} · {(n.itens||[]).length} produto(s)</div>
                           </div>
-                          <div style={{fontWeight:700,color:"#1e293b"}}>{fmt(n.valorTotalNota)}</div>
+                          <div style={{fontWeight:700,color:"var(--t-fg-1e293b, #1e293b)"}}>{fmt(n.valorTotalNota)}</div>
                         </div>
                         {aberta && (
                           <div style={{padding:"0 16px 14px"}}>
                             <div style={{overflowX:"auto"}}>
                             <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
                               <thead>
-                                <tr style={{background:"#f5f5f5"}}>
+                                <tr style={{background:"var(--t-bg-f5f5f5, #f5f5f5)"}}>
                                   {["Produto","Preço unit.","Qtd.","Valor"].map(h=>(
-                                    <th key={h} style={{padding:"6px 8px",textAlign:h==="Produto"?"left":"right",color:"#888",fontSize:10,letterSpacing:1,textTransform:"uppercase",whiteSpace:"nowrap"}}>{h}</th>
+                                    <th key={h} style={{padding:"6px 8px",textAlign:h==="Produto"?"left":"right",color:"var(--t-fg-888888, #888)",fontSize:10,letterSpacing:1,textTransform:"uppercase",whiteSpace:"nowrap"}}>{h}</th>
                                   ))}
                                 </tr>
                               </thead>
@@ -9938,7 +10004,7 @@ function App() {
                               </tbody>
                             </table>
                             </div>
-                            {n.obs && <div style={{marginTop:8,fontSize:12,color:"#888",fontStyle:"italic"}}>Obs: {n.obs}</div>}
+                            {n.obs && <div style={{marginTop:8,fontSize:12,color:"var(--t-fg-888888, #888)",fontStyle:"italic"}}>Obs: {n.obs}</div>}
                             <button onClick={()=>{if(window.confirm("Remover esta nota? Isso não desfaz a entrada de estoque já feita."))deleteRecord(setNotasFiscaisRecords,n.id);}}
                               style={{marginTop:10,padding:"6px 12px",background:"none",border:"1px solid #e57373",color:"#e57373",borderRadius:6,fontSize:11,cursor:"pointer"}}>Remover registro</button>
                           </div>
@@ -9957,33 +10023,33 @@ function App() {
               return (
                 <div>
                   {aplicacaoConfirmMsg && (
-                    <div style={{background:"#fff3e0",border:"1px solid #ffb74d",borderRadius:6,padding:"14px 16px",marginBottom:16}}>
+                    <div style={{background:"var(--t-bg-fff3e0, #fff3e0)",border:"1px solid #ffb74d",borderRadius:6,padding:"14px 16px",marginBottom:16}}>
                       <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:10}}>
-                        <div style={{fontWeight:700,color:"#e65100"}}>✓ Aplicação realizada — baixa dada em {aplicacaoConfirmMsg.itens.length} produto(s).</div>
-                        <button onClick={()=>setAplicacaoConfirmMsg(null)} style={{background:"none",border:"none",cursor:"pointer",color:"#e65100",fontSize:14}}>✕</button>
+                        <div style={{fontWeight:700,color:"var(--t-fg-e65100, #e65100)"}}>✓ Aplicação realizada — baixa dada em {aplicacaoConfirmMsg.itens.length} produto(s).</div>
+                        <button onClick={()=>setAplicacaoConfirmMsg(null)} style={{background:"none",border:"none",cursor:"pointer",color:"var(--t-fg-e65100, #e65100)",fontSize:14}}>✕</button>
                       </div>
                       {aplicacaoConfirmMsg.itens.some(it=>it.faltante>0) ? (
                         <div style={{marginTop:8}}>
-                          <div style={{fontSize:12,color:"#c62828",fontWeight:700,marginBottom:4}}>⚠ Produtos insuficientes — comprar antes de aplicar:</div>
+                          <div style={{fontSize:12,color:"var(--t-fg-c62828, #c62828)",fontWeight:700,marginBottom:4}}>⚠ Produtos insuficientes — comprar antes de aplicar:</div>
                           {aplicacaoConfirmMsg.itens.filter(it=>it.faltante>0).map(it=>(
-                            <div key={it.produtoId} style={{fontSize:12,color:"#c62828"}}>• Faltam {fmtN(it.faltante,1)} {it.unidade} de {it.nome}</div>
+                            <div key={it.produtoId} style={{fontSize:12,color:"var(--t-fg-c62828, #c62828)"}}>• Faltam {fmtN(it.faltante,1)} {it.unidade} de {it.nome}</div>
                           ))}
                         </div>
-                      ) : <div style={{marginTop:8,fontSize:12,color:"#2e7d32"}}>✓ Estoque foi suficiente para todos os produtos.</div>}
-                      <div style={{marginTop:8,fontSize:13,fontWeight:700,color:"#e65100"}}>Custo total da aplicação: {fmt(aplicacaoConfirmMsg.itens.reduce((s,it)=>s+(it.custoTotal||0),0))}</div>
+                      ) : <div style={{marginTop:8,fontSize:12,color:"var(--t-fg-2e7d32, #2e7d32)"}}>✓ Estoque foi suficiente para todos os produtos.</div>}
+                      <div style={{marginTop:8,fontSize:13,fontWeight:700,color:"var(--t-fg-e65100, #e65100)"}}>Custo total da aplicação: {fmt(aplicacaoConfirmMsg.itens.reduce((s,it)=>s+(it.custoTotal||0),0))}</div>
                     </div>
                   )}
 
                   <div style={{display:"flex",marginBottom:14}}>
                     <button onClick={()=>{setAddingAplicacao(a=>!a);setAplicacaoSubmitError("");setAplicacaoFormTab("produtos");}}
-                      style={{padding:"8px 16px",background:addingAplicacao?"#eee":"#334155",border:"none",borderRadius:6,color:addingAplicacao?"#555":"#fff",fontSize:12,fontWeight:700,cursor:"pointer"}}>
+                      style={{padding:"8px 16px",background:addingAplicacao?"var(--t-bg-eeeeee, #eee)":"#334155",border:"none",borderRadius:6,color:addingAplicacao?"var(--t-fg-555555, #555)":"#fff",fontSize:12,fontWeight:700,cursor:"pointer"}}>
                       {addingAplicacao ? "✕ Cancelar" : "+ Nova aplicação"}
                     </button>
                   </div>
 
                   {addingAplicacao && (
                     <div style={formCardSt}>
-                      <div style={{fontWeight:700,fontSize:14,color:"#1e293b",marginBottom:14}}>Nova aplicação (planejamento)</div>
+                      <div style={{fontWeight:700,fontSize:14,color:"var(--t-fg-1e293b, #1e293b)",marginBottom:14}}>Nova aplicação (planejamento)</div>
 
                       <div style={{display:"flex",gap:10,flexWrap:"wrap"}}>
                         <div style={{flex:"2 1 220px"}}>
@@ -10006,32 +10072,32 @@ function App() {
                             const sel = novaAplicacao.areaIds.includes(a.id);
                             return (
                               <button key={a.id} onClick={()=>toggleAreaAplicacao(a.id)}
-                                style={{padding:"6px 12px",borderRadius:4,border:`1px solid ${sel?"#334155":"#ddd"}`,background:sel?"#334155":"#fff",color:sel?"#fff":"#555",fontSize:12,cursor:"pointer"}}>
+                                style={{padding:"6px 12px",borderRadius:4,border:`1px solid ${sel?"#334155":"var(--t-bd-dddddd, #ddd)"}`,background:sel?"#334155":"var(--t-bg-ffffff, #fff)",color:sel?"#fff":"var(--t-fg-555555, #555)",fontSize:12,cursor:"pointer"}}>
                                 {sel?"✓ ":""}{a.nome} ({fmtN(a.areaHa,1)} ha)
                               </button>
                             );
                           })}
-                          {areasRecords.length===0 && <div style={{color:"#bbb",fontSize:12}}>Cadastre áreas primeiro, na aba "Áreas".</div>}
+                          {areasRecords.length===0 && <div style={{color:"var(--t-fg-bbbbbb, #bbb)",fontSize:12}}>Cadastre áreas primeiro, na aba "Áreas".</div>}
                         </div>
-                        {areaTotalAtual>0 && <div style={{fontSize:12,color:"#1e293b",marginTop:8,fontWeight:600}}>Área total selecionada: {fmtN(areaTotalAtual,1)} ha</div>}
+                        {areaTotalAtual>0 && <div style={{fontSize:12,color:"var(--t-fg-1e293b, #1e293b)",marginTop:8,fontWeight:600}}>Área total selecionada: {fmtN(areaTotalAtual,1)} ha</div>}
                       </div>
 
                       <div style={{display:"flex",gap:6,marginTop:20}}>
                         <button onClick={()=>setAplicacaoFormTab("produtos")}
-                          style={{padding:"7px 14px",background:aplicacaoFormTab==="produtos"?"#334155":"#fff",border:`1px solid ${aplicacaoFormTab==="produtos"?"#334155":"#ddd"}`,borderRadius:4,color:aplicacaoFormTab==="produtos"?"#fff":"#555",fontSize:12,fontWeight:aplicacaoFormTab==="produtos"?700:400,cursor:"pointer"}}>Produtos</button>
+                          style={{padding:"7px 14px",background:aplicacaoFormTab==="produtos"?"#334155":"var(--t-bg-ffffff, #fff)",border:`1px solid ${aplicacaoFormTab==="produtos"?"#334155":"var(--t-bd-dddddd, #ddd)"}`,borderRadius:4,color:aplicacaoFormTab==="produtos"?"#fff":"var(--t-fg-555555, #555)",fontSize:12,fontWeight:aplicacaoFormTab==="produtos"?700:400,cursor:"pointer"}}>Produtos</button>
                         <button onClick={()=>setAplicacaoFormTab("calda")}
-                          style={{padding:"7px 14px",background:aplicacaoFormTab==="calda"?"#334155":"#fff",border:`1px solid ${aplicacaoFormTab==="calda"?"#334155":"#ddd"}`,borderRadius:4,color:aplicacaoFormTab==="calda"?"#fff":"#555",fontSize:12,fontWeight:aplicacaoFormTab==="calda"?700:400,cursor:"pointer"}}>Cálculo de Calda</button>
+                          style={{padding:"7px 14px",background:aplicacaoFormTab==="calda"?"#334155":"var(--t-bg-ffffff, #fff)",border:`1px solid ${aplicacaoFormTab==="calda"?"#334155":"var(--t-bd-dddddd, #ddd)"}`,borderRadius:4,color:aplicacaoFormTab==="calda"?"#fff":"var(--t-fg-555555, #555)",fontSize:12,fontWeight:aplicacaoFormTab==="calda"?700:400,cursor:"pointer"}}>Cálculo de Calda</button>
                       </div>
 
                       {aplicacaoFormTab==="produtos" && (<>
-                      <div style={{marginTop:14,fontWeight:700,fontSize:12,color:"#1e293b"}}>Produtos da aplicação (mesma dose em todas as áreas selecionadas)</div>
+                      <div style={{marginTop:14,fontWeight:700,fontSize:12,color:"var(--t-fg-1e293b, #1e293b)"}}>Produtos da aplicação (mesma dose em todas as áreas selecionadas)</div>
                       {novaAplicacao.itens.length>0 && (
                         <div style={{overflowX:"auto",marginTop:8}}>
                         <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
                           <thead>
-                            <tr style={{background:"#f1f5f9"}}>
+                            <tr style={{background:"var(--t-bg-f1f5f9, #f1f5f9)"}}>
                               {["Produto","Dose/ha","Total p/ área","Estoque atual","Situação",""].map(h=>(
-                                <th key={h} style={{padding:"6px 8px",textAlign:h==="Dose/ha"||h==="Total p/ área"||h==="Estoque atual"?"right":"left",color:"#1e293b",fontSize:10,letterSpacing:1,textTransform:"uppercase",whiteSpace:"nowrap"}}>{h}</th>
+                                <th key={h} style={{padding:"6px 8px",textAlign:h==="Dose/ha"||h==="Total p/ área"||h==="Estoque atual"?"right":"left",color:"var(--t-fg-1e293b, #1e293b)",fontSize:10,letterSpacing:1,textTransform:"uppercase",whiteSpace:"nowrap"}}>{h}</th>
                               ))}
                             </tr>
                           </thead>
@@ -10042,15 +10108,15 @@ function App() {
                               const estoqueAtual = produtoAtual ? (produtoAtual.quantidade||0) : 0;
                               const faltante = Math.max(0, qtdTotal-estoqueAtual);
                               return (
-                                <tr key={idx} style={{background:idx%2===0?"#fff":"#fafafa"}}>
+                                <tr key={idx} style={{background:idx%2===0?"var(--t-bg-ffffff, #fff)":"var(--t-bg-fafafa, #fafafa)"}}>
                                   <td style={{padding:"6px 8px",fontWeight:600}}>{it.nome}</td>
                                   <td style={{padding:"6px 8px",textAlign:"right"}}>{fmtN(it.dose,3)} {it.unidade}</td>
                                   <td style={{padding:"6px 8px",textAlign:"right",fontWeight:700}}>{fmtN(qtdTotal,1)} {it.unidade}</td>
-                                  <td style={{padding:"6px 8px",textAlign:"right",color:"#888"}}>{fmtN(estoqueAtual,1)} {it.unidade}</td>
+                                  <td style={{padding:"6px 8px",textAlign:"right",color:"var(--t-fg-888888, #888)"}}>{fmtN(estoqueAtual,1)} {it.unidade}</td>
                                   <td style={{padding:"6px 8px"}}>
                                     {faltante>0
-                                      ? <span style={{color:"#c62828",fontWeight:700}}>⚠ Faltam {fmtN(faltante,1)} {it.unidade}</span>
-                                      : <span style={{color:"#2e7d32"}}>✓ Suficiente</span>}
+                                      ? <span style={{color:"var(--t-fg-c62828, #c62828)",fontWeight:700}}>⚠ Faltam {fmtN(faltante,1)} {it.unidade}</span>
+                                      : <span style={{color:"var(--t-fg-2e7d32, #2e7d32)"}}>✓ Suficiente</span>}
                                   </td>
                                   <td style={{padding:"6px 8px",textAlign:"center"}}>
                                     <button onClick={()=>removeItemAplicacao(idx)} style={{background:"none",border:"none",cursor:"pointer",color:"#e57373",fontSize:14}}>✕</button>
@@ -10083,7 +10149,7 @@ function App() {
                           <label style={lblSt}>Dose (por ha)</label>
                           <input type="number" step="any" placeholder="Ex: 2,5" value={novoItemAplicacao.dose} onChange={e=>setNovoItemAplicacao(p=>({...p,dose:e.target.value}))} style={inpSt}/>
                         </div>
-                        <button onClick={addItemAplicacao} style={{padding:"8px 16px",background:"none",border:"1px dashed #334155",color:"#334155",borderRadius:6,fontSize:12,cursor:"pointer"}}>+ Adicionar</button>
+                        <button onClick={addItemAplicacao} style={{padding:"8px 16px",background:"none",border:"1px dashed #334155",color:"var(--t-fg-334155, #334155)",borderRadius:6,fontSize:12,cursor:"pointer"}}>+ Adicionar</button>
                       </div>
                       </>)}
 
@@ -10097,7 +10163,7 @@ function App() {
                         return (
                           <div style={{marginTop:14}}>
                             {areaTotalAtual<=0 && (
-                              <div style={{fontSize:12,color:"#c62828",marginBottom:10}}>⚠ Selecione ao menos uma área acima pra calcular a calda.</div>
+                              <div style={{fontSize:12,color:"var(--t-fg-c62828, #c62828)",marginBottom:10}}>⚠ Selecione ao menos uma área acima pra calcular a calda.</div>
                             )}
                             <div style={{display:"flex",gap:10,flexWrap:"wrap"}}>
                               <div style={{flex:"1 1 160px"}}>
@@ -10112,13 +10178,13 @@ function App() {
 
                             {areaPorTanque>0 && areaTotalAtual>0 && (
                               <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(140px,1fr))",gap:10,marginTop:14}}>
-                                <div style={{background:"#f1f5f9",borderRadius:4,padding:"10px 12px"}}>
-                                  <div style={{fontSize:10,color:"#1e293b",textTransform:"uppercase",letterSpacing:1}}>Área por tanque</div>
-                                  <div style={{fontSize:16,fontWeight:800,color:"#1e293b"}}>{fmtN(areaPorTanque,2)} ha</div>
+                                <div style={{background:"var(--t-bg-f1f5f9, #f1f5f9)",borderRadius:4,padding:"10px 12px"}}>
+                                  <div style={{fontSize:10,color:"var(--t-fg-1e293b, #1e293b)",textTransform:"uppercase",letterSpacing:1}}>Área por tanque</div>
+                                  <div style={{fontSize:16,fontWeight:800,color:"var(--t-fg-1e293b, #1e293b)"}}>{fmtN(areaPorTanque,2)} ha</div>
                                 </div>
-                                <div style={{background:"#f1f5f9",borderRadius:4,padding:"10px 12px"}}>
-                                  <div style={{fontSize:10,color:"#1e293b",textTransform:"uppercase",letterSpacing:1}}>Tanques necessários</div>
-                                  <div style={{fontSize:16,fontWeight:800,color:"#1e293b"}}>
+                                <div style={{background:"var(--t-bg-f1f5f9, #f1f5f9)",borderRadius:4,padding:"10px 12px"}}>
+                                  <div style={{fontSize:10,color:"var(--t-fg-1e293b, #1e293b)",textTransform:"uppercase",letterSpacing:1}}>Tanques necessários</div>
+                                  <div style={{fontSize:16,fontWeight:800,color:"var(--t-fg-1e293b, #1e293b)"}}>
                                     {fmtN(numTanques,2)} {sobraHa>0.001 ? `(${tanquesCheios} cheio${tanquesCheios===1?"":"s"} + ${fmtN(sobraHa,2)} ha)` : ""}
                                   </div>
                                 </div>
@@ -10126,25 +10192,25 @@ function App() {
                             )}
 
                             {novaAplicacao.itens.length===0 && (
-                              <div style={{marginTop:14,fontSize:12,color:"#bbb"}}>Adicione produtos na aba "Produtos" pra ver a quantidade por tanque de cada um.</div>
+                              <div style={{marginTop:14,fontSize:12,color:"var(--t-fg-bbbbbb, #bbb)"}}>Adicione produtos na aba "Produtos" pra ver a quantidade por tanque de cada um.</div>
                             )}
                             {novaAplicacao.itens.length>0 && areaPorTanque>0 && (
                               <div style={{overflowX:"auto",marginTop:14}}>
                               <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
                                 <thead>
-                                  <tr style={{background:"#f1f5f9"}}>
+                                  <tr style={{background:"var(--t-bg-f1f5f9, #f1f5f9)"}}>
                                     {["Produto","Dose/ha","Qtd. por tanque","Qtd. total"].map(h=>(
-                                      <th key={h} style={{padding:"6px 8px",textAlign:h==="Produto"?"left":"right",color:"#1e293b",fontSize:10,letterSpacing:1,textTransform:"uppercase",whiteSpace:"nowrap"}}>{h}</th>
+                                      <th key={h} style={{padding:"6px 8px",textAlign:h==="Produto"?"left":"right",color:"var(--t-fg-1e293b, #1e293b)",fontSize:10,letterSpacing:1,textTransform:"uppercase",whiteSpace:"nowrap"}}>{h}</th>
                                     ))}
                                   </tr>
                                 </thead>
                                 <tbody>
                                   {novaAplicacao.itens.map((it,idx)=>(
-                                    <tr key={idx} style={{background:idx%2===0?"#fff":"#fafafa"}}>
+                                    <tr key={idx} style={{background:idx%2===0?"var(--t-bg-ffffff, #fff)":"var(--t-bg-fafafa, #fafafa)"}}>
                                       <td style={{padding:"6px 8px",fontWeight:600}}>{it.nome}</td>
                                       <td style={{padding:"6px 8px",textAlign:"right"}}>{fmtN(it.dose,3)} {it.unidade}</td>
-                                      <td style={{padding:"6px 8px",textAlign:"right",fontWeight:700,color:"#1e293b"}}>{fmtN(it.dose*areaPorTanque,3)} {it.unidade}</td>
-                                      <td style={{padding:"6px 8px",textAlign:"right",color:"#888"}}>{fmtN(it.dose*areaTotalAtual,1)} {it.unidade}</td>
+                                      <td style={{padding:"6px 8px",textAlign:"right",fontWeight:700,color:"var(--t-fg-1e293b, #1e293b)"}}>{fmtN(it.dose*areaPorTanque,3)} {it.unidade}</td>
+                                      <td style={{padding:"6px 8px",textAlign:"right",color:"var(--t-fg-888888, #888)"}}>{fmtN(it.dose*areaTotalAtual,1)} {it.unidade}</td>
                                     </tr>
                                   ))}
                                 </tbody>
@@ -10160,11 +10226,11 @@ function App() {
                         <input value={novaAplicacao.obs} onChange={e=>setNovaAplicacao(p=>({...p,obs:e.target.value}))} style={inpSt}/>
                       </div>
 
-                      {aplicacaoSubmitError && <div style={{marginTop:12,color:"#c62828",fontSize:12,fontWeight:600}}>⚠ {aplicacaoSubmitError}</div>}
+                      {aplicacaoSubmitError && <div style={{marginTop:12,color:"var(--t-fg-c62828, #c62828)",fontSize:12,fontWeight:600}}>⚠ {aplicacaoSubmitError}</div>}
 
                       <div style={{display:"flex",gap:10,marginTop:18}}>
                         <button onClick={resetFormAplicacao}
-                          style={{padding:"12px 20px",background:"#f5f5f5",border:"none",borderRadius:4,fontSize:13,fontWeight:600,cursor:"pointer",color:"#666"}}>Cancelar</button>
+                          style={{padding:"12px 20px",background:"var(--t-bg-f5f5f5, #f5f5f5)",border:"none",borderRadius:4,fontSize:13,fontWeight:600,cursor:"pointer",color:"var(--t-fg-666666, #666)"}}>Cancelar</button>
                         <button onClick={salvarAplicacaoPlanejada}
                           style={{flex:1,padding:"12px 20px",background:"#334155",border:"none",borderRadius:4,color:"#fff",fontSize:13,fontWeight:700,cursor:"pointer"}}>
                           Salvar como Planejado
@@ -10178,13 +10244,13 @@ function App() {
                     if (!ap) return null;
                     return (
                       <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.5)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:1000,padding:20}}>
-                        <div style={{background:"#fff",borderRadius:14,padding:28,width:380,boxShadow:"0 24px 80px rgba(0,0,0,0.3)"}}>
-                          <div style={{fontSize:16,fontWeight:800,color:"#1a3a1a",marginBottom:6}}>✓ Realizar aplicação</div>
-                          <div style={{fontSize:12,color:"#666",marginBottom:16}}>{(ap.areaNomes||[]).join(", ")} — {fmtN(ap.areaTotalHa,1)} ha. Isso vai dar baixa nos produtos e calcular o custo.</div>
+                        <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:14,padding:28,width:380,boxShadow:"0 24px 80px rgba(0,0,0,0.3)"}}>
+                          <div style={{fontSize:16,fontWeight:800,color:"var(--t-fg-1a3a1a, #1a3a1a)",marginBottom:6}}>✓ Realizar aplicação</div>
+                          <div style={{fontSize:12,color:"var(--t-fg-666666, #666)",marginBottom:16}}>{(ap.areaNomes||[]).join(", ")} — {fmtN(ap.areaTotalHa,1)} ha. Isso vai dar baixa nos produtos e calcular o custo.</div>
                           <label style={lblSt}>Data de realização</label>
                           <input placeholder="dd/mm/aaaa" value={dataRealizarInput} onChange={e=>setDataRealizarInput(e.target.value)} style={inpSt}/>
                           <div style={{display:"flex",gap:10,marginTop:20}}>
-                            <button onClick={()=>setRealizandoAplicacaoId(null)} style={{flex:1,padding:"11px",background:"#f5f5f5",border:"none",borderRadius:4,fontSize:13,fontWeight:600,cursor:"pointer",color:"#666"}}>Cancelar</button>
+                            <button onClick={()=>setRealizandoAplicacaoId(null)} style={{flex:1,padding:"11px",background:"var(--t-bg-f5f5f5, #f5f5f5)",border:"none",borderRadius:4,fontSize:13,fontWeight:600,cursor:"pointer",color:"var(--t-fg-666666, #666)"}}>Cancelar</button>
                             <button onClick={confirmarRealizarAplicacao} style={{flex:1,padding:"11px",background:"#2e7d32",border:"none",borderRadius:4,color:"#fff",fontSize:13,fontWeight:700,cursor:"pointer"}}>Confirmar</button>
                           </div>
                         </div>
@@ -10193,7 +10259,7 @@ function App() {
                   })()}
 
                   {aplicacoesOrdenadas.length===0 && (
-                    <div style={{background:"#fff",borderRadius:6,padding:20,textAlign:"center",color:"#bbb",fontSize:12,boxShadow:"0 1px 4px rgba(0,0,0,0.07)"}}>Nenhuma aplicação cadastrada ainda.</div>
+                    <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:6,padding:20,textAlign:"center",color:"var(--t-fg-bbbbbb, #bbb)",fontSize:12,boxShadow:"0 1px 4px rgba(0,0,0,0.07)"}}>Nenhuma aplicação cadastrada ainda.</div>
                   )}
                   {aplicacoesOrdenadas.map(ap=>{
                     const aberta = expandedAplicacaoId===ap.id;
@@ -10202,33 +10268,33 @@ function App() {
                     const temFaltante = realizado && (ap.itens||[]).some(it=>it.faltante>0);
                     const ciclo = ciclosRecords.find(c=>c.id===ap.cicloId);
                     return (
-                      <div key={ap.id} style={{background:"#fff",borderRadius:6,marginBottom:8,boxShadow:"0 1px 4px rgba(0,0,0,0.07)",overflow:"hidden"}}>
+                      <div key={ap.id} style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:6,marginBottom:8,boxShadow:"0 1px 4px rgba(0,0,0,0.07)",overflow:"hidden"}}>
                         <div onClick={()=>setExpandedAplicacaoId(id=>id===ap.id?null:ap.id)} style={{padding:"12px 16px",cursor:"pointer",display:"flex",justifyContent:"space-between",alignItems:"center",gap:10,flexWrap:"wrap"}}>
                           <div>
-                            <div style={{fontWeight:700,color:"#1a3a1a"}}>{aberta?"▼":"▶"} {(ap.areaNomes||[]).join(", ")||"Área sem nome"}</div>
-                            <div style={{fontSize:11,color:"#888",marginTop:2}}>
+                            <div style={{fontWeight:700,color:"var(--t-fg-1a3a1a, #1a3a1a)"}}>{aberta?"▼":"▶"} {(ap.areaNomes||[]).join(", ")||"Área sem nome"}</div>
+                            <div style={{fontSize:11,color:"var(--t-fg-888888, #888)",marginTop:2}}>
                               {ciclo && `${ciclo.nome} · `}{fmtN(ap.areaTotalHa,1)} ha · Planejado: {ap.dataPlanejada}{ap.dataRealizada && ` · Realizado: ${ap.dataRealizada}`} · {(ap.itens||[]).length} produto(s)
                             </div>
                           </div>
                           <div style={{display:"flex",gap:8,alignItems:"center"}}>
-                            {temFaltante && <span style={{color:"#c62828",fontSize:11,fontWeight:700}}>⚠ Faltou produto</span>}
-                            {realizado && <span style={{fontSize:12,fontWeight:700,color:"#1e293b"}}>{fmt(custoTotalAp)}</span>}
-                            <span style={{padding:"3px 10px",borderRadius:4,fontSize:10,fontWeight:700,background:realizado?"#e8f5e9":"#fff3e0",color:realizado?"#2e7d32":"#e65100"}}>{ap.status}</span>
+                            {temFaltante && <span style={{color:"var(--t-fg-c62828, #c62828)",fontSize:11,fontWeight:700}}>⚠ Faltou produto</span>}
+                            {realizado && <span style={{fontSize:12,fontWeight:700,color:"var(--t-fg-1e293b, #1e293b)"}}>{fmt(custoTotalAp)}</span>}
+                            <span style={{padding:"3px 10px",borderRadius:4,fontSize:10,fontWeight:700,background:realizado?"var(--t-bg-e8f5e9, #e8f5e9)":"var(--t-bg-fff3e0, #fff3e0)",color:realizado?"var(--t-fg-2e7d32, #2e7d32)":"var(--t-fg-e65100, #e65100)"}}>{ap.status}</span>
                           </div>
                         </div>
                         {aberta && (
                           <div style={{padding:"0 16px 14px"}}>
                             {ap.areaPorTanqueHa>0 && (
-                              <div style={{fontSize:12,color:"#1e293b",marginBottom:8}}>
+                              <div style={{fontSize:12,color:"var(--t-fg-1e293b, #1e293b)",marginBottom:8}}>
                                 Calda: {fmtN(ap.vazao,0)} L/ha · tanque de {fmtN(ap.capacidadeTanque,0)} L → {fmtN(ap.areaPorTanqueHa,2)} ha/tanque · {fmtN(ap.areaTotalHa/ap.areaPorTanqueHa,2)} tanques necessários
                               </div>
                             )}
                             <div style={{overflowX:"auto"}}>
                             <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
                               <thead>
-                                <tr style={{background:"#f5f5f5"}}>
+                                <tr style={{background:"var(--t-bg-f5f5f5, #f5f5f5)"}}>
                                   {["Produto","Dose/ha",...(ap.areaPorTanqueHa>0?["Qtd./tanque"]:[]),"Qtd. total",...(realizado?["Custo unit.","Custo total","Faltou"]:[])].map(h=>(
-                                    <th key={h} style={{padding:"6px 8px",textAlign:h==="Produto"?"left":"right",color:"#888",fontSize:10,letterSpacing:1,textTransform:"uppercase",whiteSpace:"nowrap"}}>{h}</th>
+                                    <th key={h} style={{padding:"6px 8px",textAlign:h==="Produto"?"left":"right",color:"var(--t-fg-888888, #888)",fontSize:10,letterSpacing:1,textTransform:"uppercase",whiteSpace:"nowrap"}}>{h}</th>
                                   ))}
                                 </tr>
                               </thead>
@@ -10237,24 +10303,24 @@ function App() {
                                   <tr key={idx}>
                                     <td style={{padding:"6px 8px",fontWeight:600}}>{it.nome}</td>
                                     <td style={{padding:"6px 8px",textAlign:"right"}}>{fmtN(it.dose,3)} {it.unidade}</td>
-                                    {ap.areaPorTanqueHa>0 && <td style={{padding:"6px 8px",textAlign:"right",color:"#1e293b",fontWeight:700}}>{it.qtdPorTanque!=null?`${fmtN(it.qtdPorTanque,3)} ${it.unidade}`:"—"}</td>}
+                                    {ap.areaPorTanqueHa>0 && <td style={{padding:"6px 8px",textAlign:"right",color:"var(--t-fg-1e293b, #1e293b)",fontWeight:700}}>{it.qtdPorTanque!=null?`${fmtN(it.qtdPorTanque,3)} ${it.unidade}`:"—"}</td>}
                                     <td style={{padding:"6px 8px",textAlign:"right"}}>{fmtN(it.qtdTotal,1)} {it.unidade}</td>
                                     {realizado && <>
-                                      <td style={{padding:"6px 8px",textAlign:"right",color:"#888"}}>{fmt(it.custoUnitario)}</td>
+                                      <td style={{padding:"6px 8px",textAlign:"right",color:"var(--t-fg-888888, #888)"}}>{fmt(it.custoUnitario)}</td>
                                       <td style={{padding:"6px 8px",textAlign:"right",fontWeight:700}}>{fmt(it.custoTotal)}</td>
-                                      <td style={{padding:"6px 8px",textAlign:"right",color:it.faltante>0?"#c62828":"#2e7d32",fontWeight:it.faltante>0?700:400}}>{it.faltante>0?`${fmtN(it.faltante,1)} ${it.unidade}`:"—"}</td>
+                                      <td style={{padding:"6px 8px",textAlign:"right",color:it.faltante>0?"var(--t-fg-c62828, #c62828)":"var(--t-fg-2e7d32, #2e7d32)",fontWeight:it.faltante>0?700:400}}>{it.faltante>0?`${fmtN(it.faltante,1)} ${it.unidade}`:"—"}</td>
                                     </>}
                                   </tr>
                                 ))}
                               </tbody>
                             </table>
                             </div>
-                            {ap.obs && <div style={{marginTop:8,fontSize:12,color:"#888",fontStyle:"italic"}}>Obs: {ap.obs}</div>}
+                            {ap.obs && <div style={{marginTop:8,fontSize:12,color:"var(--t-fg-888888, #888)",fontStyle:"italic"}}>Obs: {ap.obs}</div>}
                             <div style={{display:"flex",gap:8,marginTop:10,flexWrap:"wrap"}}>
                               {!realizado && (
                                 <button onClick={()=>iniciarRealizarAplicacao(ap.id)} style={{padding:"7px 14px",background:"#2e7d32",border:"none",color:"#fff",borderRadius:6,fontSize:11,fontWeight:700,cursor:"pointer"}}>✓ Realizar aplicação</button>
                               )}
-                              <button onClick={()=>imprimirAplicacao(ap.id)} style={{padding:"7px 14px",background:"none",border:"1px solid #334155",color:"#334155",borderRadius:6,fontSize:11,cursor:"pointer"}}>Gerar PDF</button>
+                              <button onClick={()=>imprimirAplicacao(ap.id)} style={{padding:"7px 14px",background:"none",border:"1px solid #334155",color:"var(--t-fg-334155, #334155)",borderRadius:6,fontSize:11,cursor:"pointer"}}>Gerar PDF</button>
                               <button onClick={()=>{if(window.confirm(realizado?"Remover este registro? Isso não devolve o estoque baixado.":"Remover esta aplicação planejada?"))deleteRecord(setAplicacoesRecords,ap.id);}}
                                 style={{padding:"7px 14px",background:"none",border:"1px solid #e57373",color:"#e57373",borderRadius:6,fontSize:11,cursor:"pointer"}}>Remover</button>
                             </div>
@@ -10297,47 +10363,47 @@ function App() {
               return (
                 <div>
                   <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(160px,1fr))",gap:12,marginBottom:20}}>
-                    <div style={cardSt}><div style={{fontSize:11,color:"#888"}}>Aplicações realizadas</div><div style={{fontSize:18,fontWeight:800,color:"#334155"}}>{aplicacoesRealizadas.length}</div></div>
-                    <div style={cardSt}><div style={{fontSize:11,color:"#888"}}>Custo total</div><div style={{fontSize:18,fontWeight:800,color:"#334155"}}>{fmt(custoTotalGeral)}</div></div>
+                    <div style={cardSt}><div style={{fontSize:11,color:"var(--t-fg-888888, #888)"}}>Aplicações realizadas</div><div style={{fontSize:18,fontWeight:800,color:"var(--t-fg-334155, #334155)"}}>{aplicacoesRealizadas.length}</div></div>
+                    <div style={cardSt}><div style={{fontSize:11,color:"var(--t-fg-888888, #888)"}}>Custo total</div><div style={{fontSize:18,fontWeight:800,color:"var(--t-fg-334155, #334155)"}}>{fmt(custoTotalGeral)}</div></div>
                   </div>
 
-                  <div style={{fontSize:13,fontWeight:700,color:"#1e293b",marginBottom:10}}>Custo por categoria</div>
-                  <div style={{background:"#fff",borderRadius:6,overflow:"hidden",boxShadow:"0 1px 4px rgba(0,0,0,0.07)",marginBottom:20}}>
+                  <div style={{fontSize:13,fontWeight:700,color:"var(--t-fg-1e293b, #1e293b)",marginBottom:10}}>Custo por categoria</div>
+                  <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:6,overflow:"hidden",boxShadow:"0 1px 4px rgba(0,0,0,0.07)",marginBottom:20}}>
                     <div style={{overflowX:"auto"}}>
                     <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
                       <thead>
-                        <tr style={{background:"#f1f5f9"}}>
-                          <th style={{padding:"7px 9px",textAlign:"left",color:"#1e293b",fontSize:10,letterSpacing:1,textTransform:"uppercase"}}>Categoria</th>
-                          <th style={{padding:"7px 9px",textAlign:"right",color:"#1e293b",fontSize:10,letterSpacing:1,textTransform:"uppercase"}}>Custo</th>
-                          <th style={{padding:"7px 9px",textAlign:"right",color:"#1e293b",fontSize:10,letterSpacing:1,textTransform:"uppercase"}}>% do total</th>
+                        <tr style={{background:"var(--t-bg-f1f5f9, #f1f5f9)"}}>
+                          <th style={{padding:"7px 9px",textAlign:"left",color:"var(--t-fg-1e293b, #1e293b)",fontSize:10,letterSpacing:1,textTransform:"uppercase"}}>Categoria</th>
+                          <th style={{padding:"7px 9px",textAlign:"right",color:"var(--t-fg-1e293b, #1e293b)",fontSize:10,letterSpacing:1,textTransform:"uppercase"}}>Custo</th>
+                          <th style={{padding:"7px 9px",textAlign:"right",color:"var(--t-fg-1e293b, #1e293b)",fontSize:10,letterSpacing:1,textTransform:"uppercase"}}>% do total</th>
                         </tr>
                       </thead>
                       <tbody>
                         {GRUPOS_ESTOQUE_INSUMOS.filter(cat=>custoPorCategoria[cat]).map(cat=>(
                           <tr key={cat}>
                             <td style={{padding:"6px 9px"}}>
-                              <span style={{padding:"2px 8px",borderRadius:3,fontSize:10,fontWeight:600,color:COR_GRUPO_ESTOQUE[cat],background:COR_GRUPO_BG[cat],border:`1px solid ${COR_GRUPO_ESTOQUE[cat]}33`}}>{cat}</span>
+                              <span style={{padding:"2px 8px",borderRadius:3,fontSize:10,fontWeight:600,color:tc(COR_GRUPO_ESTOQUE[cat],"fg"),background:tc(COR_GRUPO_BG[cat],"bg"),border:`1px solid ${COR_GRUPO_ESTOQUE[cat]}33`}}>{cat}</span>
                             </td>
                             <td style={{padding:"6px 9px",textAlign:"right",fontWeight:700}}>{fmt(custoPorCategoria[cat])}</td>
-                            <td style={{padding:"6px 9px",textAlign:"right",color:"#888"}}>{custoTotalGeral>0?fmtN(custoPorCategoria[cat]/custoTotalGeral*100,1):0}%</td>
+                            <td style={{padding:"6px 9px",textAlign:"right",color:"var(--t-fg-888888, #888)"}}>{custoTotalGeral>0?fmtN(custoPorCategoria[cat]/custoTotalGeral*100,1):0}%</td>
                           </tr>
                         ))}
                         {Object.keys(custoPorCategoria).length===0 && (
-                          <tr><td colSpan={3} style={{padding:"20px",textAlign:"center",color:"#bbb",fontSize:12}}>Nenhuma aplicação realizada ainda.</td></tr>
+                          <tr><td colSpan={3} style={{padding:"20px",textAlign:"center",color:"var(--t-fg-bbbbbb, #bbb)",fontSize:12}}>Nenhuma aplicação realizada ainda.</td></tr>
                         )}
                       </tbody>
                     </table>
                     </div>
                   </div>
 
-                  <div style={{fontSize:13,fontWeight:700,color:"#1e293b",marginBottom:10}}>Custo por área</div>
-                  <div style={{background:"#fff",borderRadius:6,overflow:"hidden",boxShadow:"0 1px 4px rgba(0,0,0,0.07)"}}>
+                  <div style={{fontSize:13,fontWeight:700,color:"var(--t-fg-1e293b, #1e293b)",marginBottom:10}}>Custo por área</div>
+                  <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:6,overflow:"hidden",boxShadow:"0 1px 4px rgba(0,0,0,0.07)"}}>
                     <div style={{overflowX:"auto"}}>
                     <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
                       <thead>
-                        <tr style={{background:"#f1f5f9"}}>
+                        <tr style={{background:"var(--t-bg-f1f5f9, #f1f5f9)"}}>
                           {["Área","Ha","Custo total","Custo/ha"].map(h=>(
-                            <th key={h} style={{padding:"7px 9px",textAlign:h==="Área"?"left":"right",color:"#1e293b",fontSize:10,letterSpacing:1,textTransform:"uppercase"}}>{h}</th>
+                            <th key={h} style={{padding:"7px 9px",textAlign:h==="Área"?"left":"right",color:"var(--t-fg-1e293b, #1e293b)",fontSize:10,letterSpacing:1,textTransform:"uppercase"}}>{h}</th>
                           ))}
                         </tr>
                       </thead>
@@ -10345,13 +10411,13 @@ function App() {
                         {linhasPorArea.map(l=>(
                           <tr key={l.areaId}>
                             <td style={{padding:"6px 9px",fontWeight:600}}>{l.nome}</td>
-                            <td style={{padding:"6px 9px",textAlign:"right",color:"#888"}}>{fmtN(l.areaHa,1)}</td>
+                            <td style={{padding:"6px 9px",textAlign:"right",color:"var(--t-fg-888888, #888)"}}>{fmtN(l.areaHa,1)}</td>
                             <td style={{padding:"6px 9px",textAlign:"right",fontWeight:700}}>{fmt(l.custo)}</td>
-                            <td style={{padding:"6px 9px",textAlign:"right",color:"#888"}}>{l.areaHa>0?fmt(l.custo/l.areaHa):"—"}</td>
+                            <td style={{padding:"6px 9px",textAlign:"right",color:"var(--t-fg-888888, #888)"}}>{l.areaHa>0?fmt(l.custo/l.areaHa):"—"}</td>
                           </tr>
                         ))}
                         {linhasPorArea.length===0 && (
-                          <tr><td colSpan={4} style={{padding:"20px",textAlign:"center",color:"#bbb",fontSize:12}}>Nenhuma aplicação realizada ainda.</td></tr>
+                          <tr><td colSpan={4} style={{padding:"20px",textAlign:"center",color:"var(--t-fg-bbbbbb, #bbb)",fontSize:12}}>Nenhuma aplicação realizada ainda.</td></tr>
                         )}
                       </tbody>
                     </table>
@@ -10386,7 +10452,7 @@ function App() {
               <div style={{textAlign:"center",marginBottom:28}}>
                 <div style={{fontSize:12,letterSpacing:5,color:"#4a9eff",textTransform:"uppercase",marginBottom:10}}>GC Agro · {safraLabel}</div>
                 <div style={{fontSize:24,fontWeight:700,color:"#e8f4fd"}}>Cotação {tipoLabel}</div>
-                <div style={{fontSize:12,color:"#5a7a9a",marginTop:6}}>{produtos.length} produtos · {safraAtiva}</div>
+                <div style={{fontSize:12,color:"var(--t-fg-5a7a9a, #5a7a9a)",marginTop:6}}>{produtos.length} produtos · {safraAtiva}</div>
               </div>
               <input value={loginInput} onChange={e=>{setLoginInput(e.target.value);setLoginError("");}}
                 onKeyDown={e=>e.key==="Enter"&&handleCotLogin()} placeholder="Seu nome ou senha admin"
@@ -10394,7 +10460,7 @@ function App() {
               {loginError&&<div style={{color:"#ff6b6b",fontSize:12,marginBottom:12}}>{loginError}</div>}
               <button onClick={handleCotLogin} style={{width:"100%",padding:"13px",background:"linear-gradient(135deg,#1565C0,#0d47a1)",border:"none",borderRadius:8,color:"#fff",fontSize:14,fontWeight:700,cursor:"pointer"}}>Entrar</button>
               <div style={{marginTop:20,padding:14,background:"#0d1e36",borderRadius:8,border:"1px solid #1e3a5f"}}>
-                <div style={{fontSize:10,color:"#5a7a9a",marginBottom:7,textTransform:"uppercase",letterSpacing:1}}>Fornecedores</div>
+                <div style={{fontSize:10,color:"var(--t-fg-5a7a9a, #5a7a9a)",marginBottom:7,textTransform:"uppercase",letterSpacing:1}}>Fornecedores</div>
                 <div style={{display:"flex",flexWrap:"wrap",gap:5}}>
                   {fornecedores.map((f,i)=>(
                     <span key={i} onClick={()=>{setLoginInput(f.nome);setLoginError("");}}
@@ -10422,11 +10488,11 @@ function App() {
                 </div>
                 <div style={{display:"flex",alignItems:"center",gap:10}}>
                   <SyncBadge/>
-                  <span style={{fontSize:11,color:"#5a7a9a"}}>{filled}/{produtos.length} preenchidos</span>
+                  <span style={{fontSize:11,color:"var(--t-fg-5a7a9a, #5a7a9a)"}}>{filled}/{produtos.length} preenchidos</span>
                   <button onClick={handleCotSave} style={{padding:"9px 20px",background:cotSaved?"#2e7d32":"linear-gradient(135deg,#1565C0,#0d47a1)",border:"none",borderRadius:7,color:"#fff",fontSize:12,fontWeight:700,cursor:"pointer"}}>
                     {cotSaved?"✓ Salvo!":"Salvar"}
                   </button>
-                  <button onClick={handleCotLogout} style={{padding:"9px 14px",background:"transparent",border:"1px solid #1e3a5f",borderRadius:7,color:"#5a7a9a",fontSize:11,cursor:"pointer"}}>Sair</button>
+                  <button onClick={handleCotLogout} style={{padding:"9px 14px",background:"transparent",border:"1px solid #1e3a5f",borderRadius:7,color:"var(--t-fg-5a7a9a, #5a7a9a)",fontSize:11,cursor:"pointer"}}>Sair</button>
                 </div>
               </div>
               <div style={{margin:"12px 20px 0",padding:"10px 14px",background:"#0d2040",borderLeft:`3px solid ${color}`,borderRadius:4,fontSize:11,color:"#7a9ab8"}}>
@@ -10447,7 +10513,7 @@ function App() {
                       <div style={{fontSize:10,letterSpacing:3,color,textTransform:"uppercase",marginBottom:8,paddingBottom:5,borderBottom:`1px solid ${color}33`}}>{cat}</div>
                       <div style={{display:"grid",gridTemplateColumns:`1fr 130px 150px 60px 100px ${showIA?"80px ":""}${vencsAtivos.map(()=>"140px").join(" ")}`,gap:1,background:"#1e3a5f22"}}>
                         {["Produto","Seu produto (nome comercial)","Observação (ex: dose do seu produto)","Unid.","Qtd. Total",...(showIA?["I.A."]:[]),...vencsAtivos.map(vk=>`Preço (${vencLabels[vk]})`)].map((h,hi)=>(
-                          <div key={hi} style={{padding:"7px 10px",background:"#111d35",fontSize:10,color:"#5a7a9a",letterSpacing:1,textTransform:"uppercase"}}>{h}</div>
+                          <div key={hi} style={{padding:"7px 10px",background:"#111d35",fontSize:10,color:"var(--t-fg-5a7a9a, #5a7a9a)",letterSpacing:1,textTransform:"uppercase"}}>{h}</div>
                         ))}
                         {prods.map((p,i)=>{
                           const key=p.nome.toLowerCase();
@@ -10466,9 +10532,9 @@ function App() {
                                   onChange={e=>setMyPrices(prev=>({...prev,[key]:{...(prev[key]||{}),obs:e.target.value}}))}
                                   style={{width:"100%",padding:"5px 9px",background:"#0a1628",border:`1px solid ${color}44`,borderRadius:5,color:"#e8f4fd",fontSize:11,outline:"none",boxSizing:"border-box"}}/>
                               </div>
-                              <div style={{padding:"9px 10px",background:bg,fontSize:11,color:"#5a7a9a",textAlign:"center"}}>{p.unidade}</div>
+                              <div style={{padding:"9px 10px",background:bg,fontSize:11,color:"var(--t-fg-5a7a9a, #5a7a9a)",textAlign:"center"}}>{p.unidade}</div>
                               <div style={{padding:"9px 10px",background:bg,fontSize:11,color:"#7a9ab8",textAlign:"right"}}>{fmtQtd(p.qtd_total)}</div>
-                              {showIA && <div style={{padding:"9px 10px",background:bg,fontSize:10,color:"#5a7a9a"}}>{p.ingrediente_ativo||"—"}</div>}
+                              {showIA && <div style={{padding:"9px 10px",background:bg,fontSize:10,color:"var(--t-fg-5a7a9a, #5a7a9a)"}}>{p.ingrediente_ativo||"—"}</div>}
                               {vencsAtivos.map(vk=>{
                                 const val = entry[vk]!==undefined?entry[vk]:"";
                                 return (
@@ -10476,7 +10542,7 @@ function App() {
                                     <input type="number" step="0.01" min="0" value={val}
                                       onChange={e=>setMyPrices(prev=>({...prev,[key]:{...(prev[key]||{}),[vk]:e.target.value===""?"":parseFloat(e.target.value)}}))}
                                       placeholder="0,00"
-                                      style={{width:"100%",padding:"5px 9px",background:val>0?"#0d2a4a":"#0a1628",border:`1px solid ${val>0?color+"88":"#1e3a5f"}`,borderRadius:5,color:val>0?"#e8f4fd":"#5a7a9a",fontSize:12,outline:"none",boxSizing:"border-box",textAlign:"right"}}/>
+                                      style={{width:"100%",padding:"5px 9px",background:val>0?"#0d2a4a":"#0a1628",border:`1px solid ${val>0?color+"88":"#1e3a5f"}`,borderRadius:5,color:val>0?"#e8f4fd":"var(--t-fg-5a7a9a, #5a7a9a)",fontSize:12,outline:"none",boxSizing:"border-box",textAlign:"right"}}/>
                                   </div>
                                 );
                               })}
@@ -10612,7 +10678,7 @@ function App() {
             <div style={{color:"#e8f4fd"}}>
               <div style={{background:"#111d35",borderBottom:"1px solid #1e3a5f",padding:"10px 20px",display:"flex",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:8}}>
                 <div>
-                  <div style={{fontSize:10,color:"#f59e0b",letterSpacing:3,textTransform:"uppercase"}}>Admin · Cotação {tipoLabel} · {safraLabel}</div>
+                  <div style={{fontSize:10,color:"var(--t-fg-f59e0b, #f59e0b)",letterSpacing:3,textTransform:"uppercase"}}>Admin · Cotação {tipoLabel} · {safraLabel}</div>
                   <div style={{fontSize:15,fontWeight:700,color:"#e8f4fd"}}>Painel de Mérito — {produtos.length} produtos</div>
                 </div>
                 <div style={{display:"flex",gap:8,alignItems:"center"}}>
@@ -10622,14 +10688,14 @@ function App() {
                   <button onClick={limparCotacao} title="Zera a lista desta cotação (produtos e preços cotados) pra começar uma safra nova. Não mexe na Programação nem em Compras."
                     style={{padding:"9px 16px",background:"none",border:"1px solid #7f1d1d",borderRadius:7,color:"#f87171",fontSize:12,fontWeight:700,cursor:"pointer"}}>🗑 Limpar lista</button>
                   <button onClick={()=>{const fresh=getCotData(cotContext);setCotData(cotContext,{...fresh});}} style={{padding:"9px 16px",background:"#1e3a5f",border:"1px solid #2a5080",borderRadius:7,color:"#7ab8ff",fontSize:12,cursor:"pointer"}}>↻</button>
-                  <button onClick={handleCotLogout} style={{padding:"9px 14px",background:"transparent",border:"1px solid #1e3a5f",borderRadius:7,color:"#5a7a9a",fontSize:11,cursor:"pointer"}}>Sair</button>
+                  <button onClick={handleCotLogout} style={{padding:"9px 14px",background:"transparent",border:"1px solid #1e3a5f",borderRadius:7,color:"var(--t-fg-5a7a9a, #5a7a9a)",fontSize:11,cursor:"pointer"}}>Sair</button>
                 </div>
               </div>
 
               {paresParecidos.length>0 && (
                 <div style={{margin:"14px 20px 0",padding:"12px 16px",background:"#2a1f0d",border:"1px solid #7a5b00",borderRadius:8}}>
                   <div style={{fontSize:12,fontWeight:700,color:"#f5c542",marginBottom:6}}>⚠ Produto com nome parecido nesta lista</div>
-                  <div style={{fontSize:11,color:"#c9a84c",marginBottom:8,lineHeight:1.5}}>
+                  <div style={{fontSize:11,color:"var(--t-fg-c9a84c, #c9a84c)",marginBottom:8,lineHeight:1.5}}>
                     Pode ser o mesmo produto escrito de dois jeitos — se for, "Juntar" soma a quantidade das duas linhas numa só. Se forem produtos diferentes de verdade, ignore.
                   </div>
                   {paresParecidos.map(([a,b],i)=>(
@@ -10642,7 +10708,7 @@ function App() {
                           const setter = isAdub ? setAduboProdutos : isSem ? setSementeProdutos : setInsumoProdutos;
                           setter(cotContext, list => juntarProdutosCotacao(list, a.nome, b.nome));
                         }}
-                        style={{padding:"5px 12px",background:"#f5c542",border:"none",borderRadius:5,color:"#2a1f0d",fontSize:11,fontWeight:700,cursor:"pointer",whiteSpace:"nowrap"}}>🔗 Juntar</button>
+                        style={{padding:"5px 12px",background:"#f5c542",border:"none",borderRadius:5,color:"var(--t-fg-2a1f0d, #2a1f0d)",fontSize:11,fontWeight:700,cursor:"pointer",whiteSpace:"nowrap"}}>🔗 Juntar</button>
                     </div>
                   ))}
                 </div>
@@ -10650,7 +10716,7 @@ function App() {
 
               {/* Vencimentos de pagamento (labels manuais, cada um pode ser removido se não for usado nesta cotação) */}
               <div style={{padding:"14px 20px 0",display:"flex",gap:10,flexWrap:"wrap",alignItems:"center"}}>
-                <span style={{fontSize:10,color:"#5a7a9a",letterSpacing:1,textTransform:"uppercase"}}>Datas de pagamento:</span>
+                <span style={{fontSize:10,color:"var(--t-fg-5a7a9a, #5a7a9a)",letterSpacing:1,textTransform:"uppercase"}}>Datas de pagamento:</span>
                 {vencsAtivos.map(vk=>(
                   <div key={vk} style={{display:"flex",alignItems:"center",gap:4}}>
                     <input value={vencLabels[vk]} onChange={e=>setVencLabel(cotContext,vk,e.target.value)}
@@ -10669,7 +10735,7 @@ function App() {
 
               {/* Gestão de fornecedores (cadastro rápido, use a aba Fornecedores para telefone/token/WhatsApp) */}
               <div style={{padding:"14px 20px 0",display:"flex",gap:10,flexWrap:"wrap",alignItems:"center"}}>
-                <span style={{fontSize:10,color:"#5a7a9a",letterSpacing:1,textTransform:"uppercase"}}>Fornecedores ({tipoLabel}):</span>
+                <span style={{fontSize:10,color:"var(--t-fg-5a7a9a, #5a7a9a)",letterSpacing:1,textTransform:"uppercase"}}>Fornecedores ({tipoLabel}):</span>
                 {fornecedores.map(f=>(
                   <span key={f.nome} style={{display:"flex",alignItems:"center",gap:5,padding:"4px 6px 4px 10px",background:"#111d35",border:"1px solid #1e3a5f",borderRadius:20,color:"#e8f4fd",fontSize:12}}>
                     {f.nome}
@@ -10681,7 +10747,7 @@ function App() {
                   placeholder="Nome do fornecedor"
                   style={{padding:"6px 10px",background:"#0a1628",border:"1px solid #1e3a5f",borderRadius:6,color:"#e8f4fd",fontSize:12,outline:"none",width:160}}/>
                 <button onClick={()=>{addFornecedor(cotContext.tipo,newSemFornecedor);setNewSemFornecedor("");}} style={{padding:"6px 12px",background:"#2e7d32",border:"none",borderRadius:6,color:"#fff",fontSize:12,cursor:"pointer"}}>+ Adicionar</button>
-                <span style={{fontSize:10,color:"#5a7a9a"}}>Para telefone/token/WhatsApp, veja a aba 👥 Fornecedores.</span>
+                <span style={{fontSize:10,color:"var(--t-fg-5a7a9a, #5a7a9a)"}}>Para telefone/token/WhatsApp, veja a aba 👥 Fornecedores.</span>
               </div>
 
               {/* Status */}
@@ -10690,9 +10756,9 @@ function App() {
                   const pr=allPrices[f.nome]||{};const count=Object.values(pr).filter(v=>v&&(v.v1>0||v.v2>0)).length;const done=count>0;
                   return (
                     <div key={f.nome} style={{padding:"10px 13px",background:"#111d35",borderRadius:9,border:`1px solid ${done?FORN_COLORS[i%8]+"88":"#1e3a5f"}`}}>
-                      <div style={{fontSize:10,color:done?FORN_COLORS[i%8]:"#3a5a7a",marginBottom:3}}>{done?"✓":"⏳"}</div>
-                      <div style={{fontSize:12,fontWeight:700,color:done?"#e8f4fd":"#4a6a8a"}}>{f.nome}</div>
-                      <div style={{fontSize:10,color:"#5a7a9a"}}>{count}/{produtos.length}</div>
+                      <div style={{fontSize:10,color:done?FORN_COLORS[i%8]:"var(--t-fg-3a5a7a, #3a5a7a)",marginBottom:3}}>{done?"✓":"⏳"}</div>
+                      <div style={{fontSize:12,fontWeight:700,color:done?"#e8f4fd":"var(--t-fg-4a6a8a, #4a6a8a)"}}>{f.nome}</div>
+                      <div style={{fontSize:10,color:"var(--t-fg-5a7a9a, #5a7a9a)"}}>{count}/{produtos.length}</div>
                     </div>
                   );
                 })}
@@ -10701,7 +10767,7 @@ function App() {
               {/* Tabs */}
               <div style={{padding:"14px 20px 0",display:"flex",gap:3,borderBottom:"1px solid #1e3a5f"}}>
                 {[["merit","Mérito"],["summary","Resumo"]].map(([t,l])=>(
-                  <button key={t} onClick={()=>setAdminTab(t)} style={{padding:"8px 18px",background:adminTab===t?"#1e3a5f":"transparent",border:"none",borderBottom:adminTab===t?"2px solid #4a9eff":"2px solid transparent",color:adminTab===t?"#e8f4fd":"#5a7a9a",fontSize:12,cursor:"pointer"}}>{l}</button>
+                  <button key={t} onClick={()=>setAdminTab(t)} style={{padding:"8px 18px",background:adminTab===t?"#1e3a5f":"transparent",border:"none",borderBottom:adminTab===t?"2px solid #4a9eff":"2px solid transparent",color:adminTab===t?"#e8f4fd":"var(--t-fg-5a7a9a, #5a7a9a)",fontSize:12,cursor:"pointer"}}>{l}</button>
                 ))}
               </div>
 
@@ -10718,7 +10784,7 @@ function App() {
                     const showIA = isIns && CAT_IA.has(cat);
                     return (
                       <div key={cat} style={{marginBottom:24}}>
-                        <div style={{fontSize:10,letterSpacing:3,color:"#f59e0b",textTransform:"uppercase",marginBottom:8,paddingBottom:5,borderBottom:"1px solid #f59e0b33"}}>{cat}</div>
+                        <div style={{fontSize:10,letterSpacing:3,color:"var(--t-fg-f59e0b, #f59e0b)",textTransform:"uppercase",marginBottom:8,paddingBottom:5,borderBottom:"1px solid #f59e0b33"}}>{cat}</div>
                         <div style={{overflowX:"auto"}}>
                           <table style={{width:"100%",borderCollapse:"collapse",fontSize:11}}>
                             <thead>
@@ -10773,7 +10839,7 @@ function App() {
                                       <td key={fi} title={tip} style={{...tdS("right",isBest?"#0d2a1a":bg,isBest?"#4ade80":fp!==null?"#e8f4fd":"#2a3a4a"),fontWeight:isBest?700:400}}>{fp!==null?fmtC(fp.v):"—"}</td>
                                     );})}
                                     <td style={tdS("center","#0d2a1a","#4ade80",true)}>{melhor!==null?fmtC(melhor):"—"}</td>
-                                    <td style={{...tdS("right","#1a0d0d"),color:economia>0?"#4ade80":economia<0?"#f87171":"#5a7a9a",fontWeight:700}}>
+                                    <td style={{...tdS("right","#1a0d0d"),color:economia>0?"var(--t-fg-4ade80, #4ade80)":economia<0?"#f87171":"var(--t-fg-5a7a9a, #5a7a9a)",fontWeight:700}}>
                                       {economia!==null?(economia>=0?"+":"")+`R$ ${Math.abs(economia).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2})}` :"—"}
                                     </td>
                                     {isEditableList && <td style={tdS("center",bg)}><button onClick={()=>deleteEditableRow(p.nome)} style={{background:"none",border:"none",color:"#f87171",cursor:"pointer",fontSize:13}}>✕</button></td>}
@@ -10877,7 +10943,7 @@ function App() {
                         <div key={f.nome} style={{background:"#111d35",borderRadius:11,padding:"18px",border:`1px solid ${count>0?FORN_COLORS[i%8]+"66":"#1e3a5f"}`}}>
                           <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:14}}>
                             <div>
-                              <div style={{fontSize:16,fontWeight:700,color:count>0?"#e8f4fd":"#4a6a8a"}}>{f.nome}</div>
+                              <div style={{fontSize:16,fontWeight:700,color:count>0?"#e8f4fd":"var(--t-fg-4a6a8a, #4a6a8a)"}}>{f.nome}</div>
                               <div style={{fontSize:10,color:FORN_COLORS[i%8],marginTop:2}}>{count} produtos cotados</div>
                             </div>
                             <div style={{width:36,height:36,borderRadius:"50%",background:FORN_COLORS[i%8]+"33",border:`2px solid ${FORN_COLORS[i%8]}`,display:"flex",alignItems:"center",justifyContent:"center",fontSize:14,fontWeight:800,color:FORN_COLORS[i%8]}}>{i+1}</div>
@@ -10906,39 +10972,39 @@ function App() {
       {appView==="compras" && (
         <div style={{padding:"16px"}}>
           <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(180px,1fr))",gap:12,marginBottom:14}}>
-            <div style={{background:"#fff",borderRadius:10,padding:14,boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
-              <div style={{fontSize:11,color:"#888"}}>Total nesta safra ({safraAtiva})</div>
-              <div style={{fontSize:18,fontWeight:800,color:"#00695c"}}>{fmt(comprasTotais.totalSafraAtiva)}</div>
+            <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,padding:14,boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
+              <div style={{fontSize:11,color:"var(--t-fg-888888, #888)"}}>Total nesta safra ({safraAtiva})</div>
+              <div style={{fontSize:18,fontWeight:800,color:"var(--t-fg-00695c, #00695c)"}}>{fmt(comprasTotais.totalSafraAtiva)}</div>
             </div>
           </div>
 
           {/* Breadcrumb */}
           <div style={{display:"flex",alignItems:"center",gap:6,marginBottom:14,fontSize:13,flexWrap:"wrap"}}>
             <span onClick={()=>{setComprasSafraSel(null);setComprasCatSel(null);setComprasRevendaSel(null);setComprasVencSel(null);setComprasModoNav("categoria");}}
-              style={{cursor:"pointer",fontWeight:comprasSafraSel?600:800,color:"#00695c"}}>🛒 Compras</span>
+              style={{cursor:"pointer",fontWeight:comprasSafraSel?600:800,color:"var(--t-fg-00695c, #00695c)"}}>🛒 Compras</span>
             {comprasSafraSel && (<>
-              <span style={{color:"#bbb"}}>›</span>
-              <span onClick={()=>{setComprasCatSel(null);setComprasRevendaSel(null);setComprasVencSel(null);}} style={{cursor:"pointer",fontWeight:(comprasCatSel||comprasRevendaSel||comprasVencSel)?600:800,color:"#00695c"}}>📁 Compras</span>
+              <span style={{color:"var(--t-fg-bbbbbb, #bbb)"}}>›</span>
+              <span onClick={()=>{setComprasCatSel(null);setComprasRevendaSel(null);setComprasVencSel(null);}} style={{cursor:"pointer",fontWeight:(comprasCatSel||comprasRevendaSel||comprasVencSel)?600:800,color:"var(--t-fg-00695c, #00695c)"}}>📁 Compras</span>
             </>)}
             {comprasCatSel && (<>
-              <span style={{color:"#bbb"}}>›</span>
-              <span style={{fontWeight:800,color:"#00695c"}}>{CATEGORIA_COMPRA_ICONS[comprasCatSel]||"📁"} {comprasCatSel}</span>
+              <span style={{color:"var(--t-fg-bbbbbb, #bbb)"}}>›</span>
+              <span style={{fontWeight:800,color:"var(--t-fg-00695c, #00695c)"}}>{CATEGORIA_COMPRA_ICONS[comprasCatSel]||"📁"} {comprasCatSel}</span>
             </>)}
             {comprasRevendaSel && (<>
-              <span style={{color:"#bbb"}}>›</span>
-              <span style={{fontWeight:800,color:"#00695c"}}>🏪 {comprasRevendaSel}</span>
+              <span style={{color:"var(--t-fg-bbbbbb, #bbb)"}}>›</span>
+              <span style={{fontWeight:800,color:"var(--t-fg-00695c, #00695c)"}}>🏪 {comprasRevendaSel}</span>
             </>)}
             {comprasVencSel && (<>
-              <span style={{color:"#bbb"}}>›</span>
-              <span style={{fontWeight:800,color:"#00695c"}}>📅 {rotuloVencimentoCompra(comprasVencSel)}</span>
+              <span style={{color:"var(--t-fg-bbbbbb, #bbb)"}}>›</span>
+              <span style={{fontWeight:800,color:"var(--t-fg-00695c, #00695c)"}}>📅 {rotuloVencimentoCompra(comprasVencSel)}</span>
             </>)}
           </div>
 
           {/* NÍVEL 0: pastas de safra */}
           {!comprasSafraSel && (<>
             {comprasComSafraErrada.map(g => (
-              <div key={g.rotulo} data-safra-errada="1" style={{background:"#fff8e1",border:"1px solid #ffcc80",borderRadius:10,padding:"12px 14px",marginBottom:12,display:"flex",gap:10,alignItems:"center",flexWrap:"wrap"}}>
-                <div style={{flex:1,minWidth:220,fontSize:12,color:"#6d4c00"}}>
+              <div key={g.rotulo} data-safra-errada="1" style={{background:"var(--t-bg-fff8e1, #fff8e1)",border:"1px solid var(--t-bd-ffcc80, #ffcc80)",borderRadius:10,padding:"12px 14px",marginBottom:12,display:"flex",gap:10,alignItems:"center",flexWrap:"wrap"}}>
+                <div style={{flex:1,minWidth:220,fontSize:12,color:"var(--t-fg-6d4c00, #6d4c00)"}}>
                   ⚠ <b>{g.recs.length} compra(s)</b> ({fmt(g.total)}) estão gravadas com a safra <b>"{g.rotulo||"(sem safra)"}"</b> e por isso não aparecem aqui.
                   Se são desta safra, corrija o nome:
                 </div>
@@ -10951,12 +11017,12 @@ function App() {
             <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(200px,1fr))",gap:12,marginBottom:16}}>
               {comprasSafrasList.map(s=>(
                 <div key={s.safra} onClick={()=>setComprasSafraSel(s.safra)}
-                  style={{background:"#fff",borderRadius:10,padding:"16px",boxShadow:"0 1px 4px rgba(0,0,0,0.08)",cursor:"pointer",border:s.safra===safraAtiva?"2px solid #00695c":"1px solid transparent"}}>
+                  style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,padding:"16px",boxShadow:"0 1px 4px rgba(0,0,0,0.08)",cursor:"pointer",border:s.safra===safraAtiva?"2px solid #00695c":"1px solid transparent"}}>
                   <div style={{fontSize:26}}>📁</div>
-                  <div style={{fontWeight:700,fontSize:14,marginTop:6,color:"#1a3a1a"}}>Compras</div>
-                  <div data-pasta-safra="1" style={{fontSize:11,fontWeight:600,color:"#00695c",marginTop:2}}>{s.safra}</div>
-                  <div style={{fontSize:11,color:"#888",marginTop:4}}>{s.count} lançamento{s.count===1?"":"s"}</div>
-                  <div style={{fontSize:14,fontWeight:800,color:"#00695c",marginTop:2}}>{fmt(s.total)}</div>
+                  <div style={{fontWeight:700,fontSize:14,marginTop:6,color:"var(--t-fg-1a3a1a, #1a3a1a)"}}>Compras</div>
+                  <div data-pasta-safra="1" style={{fontSize:11,fontWeight:600,color:"var(--t-fg-00695c, #00695c)",marginTop:2}}>{s.safra}</div>
+                  <div style={{fontSize:11,color:"var(--t-fg-888888, #888)",marginTop:4}}>{s.count} lançamento{s.count===1?"":"s"}</div>
+                  <div style={{fontSize:14,fontWeight:800,color:"var(--t-fg-00695c, #00695c)",marginTop:2}}>{fmt(s.total)}</div>
                 </div>
               ))}
             </div>
@@ -10967,20 +11033,20 @@ function App() {
             <div style={{display:"flex",gap:8,marginBottom:14}}>
               <button onClick={()=>setComprasModoNav("categoria")}
                 style={{padding:"6px 14px",borderRadius:6,border:"none",cursor:"pointer",fontSize:12,fontWeight:700,
-                  background:comprasModoNav==="categoria"?"#00695c":"#e0f2f1",color:comprasModoNav==="categoria"?"#fff":"#00695c"}}>📁 Por categoria</button>
+                  background:comprasModoNav==="categoria"?"#00695c":"var(--t-bg-e0f2f1, #e0f2f1)",color:comprasModoNav==="categoria"?"#fff":"var(--t-fg-00695c, #00695c)"}}>📁 Por categoria</button>
               <button onClick={()=>setComprasModoNav("revenda")}
                 style={{padding:"6px 14px",borderRadius:6,border:"none",cursor:"pointer",fontSize:12,fontWeight:700,
-                  background:comprasModoNav==="revenda"?"#00695c":"#e0f2f1",color:comprasModoNav==="revenda"?"#fff":"#00695c"}}>🏪 Por revenda</button>
+                  background:comprasModoNav==="revenda"?"#00695c":"var(--t-bg-e0f2f1, #e0f2f1)",color:comprasModoNav==="revenda"?"#fff":"var(--t-fg-00695c, #00695c)"}}>🏪 Por revenda</button>
               <button data-compras-vencimento="1" onClick={()=>setComprasModoNav("vencimento")}
                 style={{padding:"6px 14px",borderRadius:6,border:"none",cursor:"pointer",fontSize:12,fontWeight:700,
-                  background:comprasModoNav==="vencimento"?"#00695c":"#e0f2f1",color:comprasModoNav==="vencimento"?"#fff":"#00695c"}}>📅 Por vencimento</button>
+                  background:comprasModoNav==="vencimento"?"#00695c":"var(--t-bg-e0f2f1, #e0f2f1)",color:comprasModoNav==="vencimento"?"#fff":"var(--t-fg-00695c, #00695c)"}}>📅 Por vencimento</button>
             </div>
 
             {comprasModoNav==="vencimento" && (()=>{
               const semData = vendasRecords.filter(v => (Number(v.qtd)||parseNumBR(v.qtd)) > 0 && !parseDataFlexivel(v.dataPagamento));
               if (!semData.length) return null;
               return (
-                <div data-vendas-sem-data="1" style={{background:"#fff8e1",border:"1px solid #ffe082",borderRadius:8,padding:"8px 12px",fontSize:12,color:"#6d4c41",marginBottom:12}}>
+                <div data-vendas-sem-data="1" style={{background:"var(--t-bg-fff8e1, #fff8e1)",border:"1px solid var(--t-bd-ffe082, #ffe082)",borderRadius:8,padding:"8px 12px",fontSize:12,color:"var(--t-fg-6d4c41, #6d4c41)",marginBottom:12}}>
                   ⚠ {semData.length} venda(s) sem data de pagamento que dê pra ler — não entram no "a receber" dos meses:{" "}
                   {semData.slice(0,6).map(v=>`${v.cultura||""} ${v.comprador||""} (${(v.dataPagamento||"").trim()||"em branco"})`).join(" · ")}{semData.length>6?" …":""}. Corrija a Dt. Pgto em Vendas (ex.: 30/04/2027).
                 </div>
@@ -10991,22 +11057,22 @@ function App() {
               if (!meses.length) return null;
               let acum = 0;
               return (
-                <div data-fluxo-caixa="1" style={{background:"#fff",borderRadius:10,marginBottom:14,boxShadow:"0 1px 4px rgba(0,0,0,0.08)",overflow:"hidden"}}>
-                  <div style={{padding:"10px 14px",fontSize:13,fontWeight:800,color:"#1a3a1a",borderBottom:"1px solid #eee"}}>📊 Fluxo de caixa mês a mês <span style={{fontWeight:400,fontSize:11,color:"#888"}}>(compras desta safra × vendas a receber)</span></div>
+                <div data-fluxo-caixa="1" style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,marginBottom:14,boxShadow:"0 1px 4px rgba(0,0,0,0.08)",overflow:"hidden"}}>
+                  <div style={{padding:"10px 14px",fontSize:13,fontWeight:800,color:"var(--t-fg-1a3a1a, #1a3a1a)",borderBottom:"1px solid var(--t-bd-eeeeee, #eee)"}}>📊 Fluxo de caixa mês a mês <span style={{fontWeight:400,fontSize:11,color:"var(--t-fg-888888, #888)"}}>(compras desta safra × vendas a receber)</span></div>
                   <div style={{overflowX:"auto"}}>
                     <table style={{width:"100%",borderCollapse:"collapse",fontSize:12,fontVariantNumeric:"tabular-nums"}}>
-                      <thead><tr style={{background:"#f5f5f5"}}>
-                        {["Mês","A pagar","Já pago","A receber (vendas)","Saldo do mês","Saldo acumulado"].map(h=><th key={h} style={{padding:"6px 10px",textAlign:h==="Mês"?"left":"right",fontSize:10,letterSpacing:1,textTransform:"uppercase",color:"#555",whiteSpace:"nowrap"}}>{h}</th>)}
+                      <thead><tr style={{background:"var(--t-bg-f5f5f5, #f5f5f5)"}}>
+                        {["Mês","A pagar","Já pago","A receber (vendas)","Saldo do mês","Saldo acumulado"].map(h=><th key={h} style={{padding:"6px 10px",textAlign:h==="Mês"?"left":"right",fontSize:10,letterSpacing:1,textTransform:"uppercase",color:"var(--t-fg-555555, #555)",whiteSpace:"nowrap"}}>{h}</th>)}
                       </tr></thead>
                       <tbody>
                         {meses.map((v,i)=>{ const saldo = v.receber - v.total; acum += saldo; return (
-                          <tr key={v.chave} onClick={()=>setComprasVencSel(v.chave)} style={{background:i%2?"#fafafa":"#fff",cursor:"pointer"}}>
+                          <tr key={v.chave} onClick={()=>setComprasVencSel(v.chave)} style={{background:i%2?"var(--t-bg-fafafa, #fafafa)":"var(--t-bg-ffffff, #fff)",cursor:"pointer"}}>
                             <td style={{padding:"6px 10px",fontWeight:700,whiteSpace:"nowrap"}}>{rotuloVencimentoCompra(v.chave)}</td>
-                            <td style={{padding:"6px 10px",textAlign:"right",color:"#c62828",fontWeight:v.aPagar?700:400,whiteSpace:"nowrap"}}>{v.aPagar ? fmt(v.aPagar) : ""}</td>
-                            <td style={{padding:"6px 10px",textAlign:"right",color:"#9e9e9e",whiteSpace:"nowrap"}}>{v.pago ? fmt(v.pago) : ""}</td>
-                            <td style={{padding:"6px 10px",textAlign:"right",color:"#2e7d32",fontWeight:v.receber?700:400,whiteSpace:"nowrap"}}>{v.receber ? fmt(v.receber) : ""}</td>
-                            <td style={{padding:"6px 10px",textAlign:"right",fontWeight:700,color:saldo>=0?"#2e7d32":"#c62828",whiteSpace:"nowrap"}}>{fmt(saldo)}</td>
-                            <td style={{padding:"6px 10px",textAlign:"right",fontWeight:700,color:acum>=0?"#2e7d32":"#c62828",whiteSpace:"nowrap"}}>{fmt(acum)}</td>
+                            <td style={{padding:"6px 10px",textAlign:"right",color:"var(--t-fg-c62828, #c62828)",fontWeight:v.aPagar?700:400,whiteSpace:"nowrap"}}>{v.aPagar ? fmt(v.aPagar) : ""}</td>
+                            <td style={{padding:"6px 10px",textAlign:"right",color:"var(--t-fg-9e9e9e, #9e9e9e)",whiteSpace:"nowrap"}}>{v.pago ? fmt(v.pago) : ""}</td>
+                            <td style={{padding:"6px 10px",textAlign:"right",color:"var(--t-fg-2e7d32, #2e7d32)",fontWeight:v.receber?700:400,whiteSpace:"nowrap"}}>{v.receber ? fmt(v.receber) : ""}</td>
+                            <td style={{padding:"6px 10px",textAlign:"right",fontWeight:700,color:saldo>=0?"var(--t-fg-2e7d32, #2e7d32)":"var(--t-fg-c62828, #c62828)",whiteSpace:"nowrap"}}>{fmt(saldo)}</td>
+                            <td style={{padding:"6px 10px",textAlign:"right",fontWeight:700,color:acum>=0?"var(--t-fg-2e7d32, #2e7d32)":"var(--t-fg-c62828, #c62828)",whiteSpace:"nowrap"}}>{fmt(acum)}</td>
                           </tr>); })}
                       </tbody>
                     </table>
@@ -11016,23 +11082,23 @@ function App() {
             })()}
             {comprasModoNav==="vencimento" && (
               comprasVencimentosList.length===0 ? (
-                <div style={{background:"#fff",borderRadius:10,padding:"24px",textAlign:"center",color:"#999",fontSize:12,boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>Nenhuma compra nesta safra ainda.</div>
+                <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,padding:"24px",textAlign:"center",color:"var(--t-fg-999999, #999)",fontSize:12,boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>Nenhuma compra nesta safra ainda.</div>
               ) : (
                 <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(180px,1fr))",gap:12,marginBottom:16}}>
                   {comprasVencimentosList.map(v=>{
                     const saldo = v.receber - v.total;
                     return (
                     <div key={v.chave} data-venc-mes={v.chave} onClick={()=>setComprasVencSel(v.chave)}
-                      style={{background:"#fff",borderRadius:10,padding:"16px",boxShadow:"0 1px 4px rgba(0,0,0,0.08)",cursor:"pointer"}}>
+                      style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,padding:"16px",boxShadow:"0 1px 4px rgba(0,0,0,0.08)",cursor:"pointer"}}>
                       <div style={{fontSize:24}}>📅</div>
-                      <div style={{fontWeight:700,fontSize:13,marginTop:6,color:"#1a3a1a"}}>{rotuloVencimentoCompra(v.chave)}</div>
-                      <div style={{fontSize:11,color:"#888",marginTop:4}}>{v.count ? `${v.count} lançamento${v.count===1?"":"s"}` : "Só vendas, sem compra vencendo"}</div>
-                      {v.aPagar>0 && <div style={{fontSize:13,fontWeight:800,color:"#c62828",marginTop:2}}>A pagar: {fmt(v.aPagar)}</div>}
-                      {v.pago>0 && <div style={{fontSize:v.aPagar>0?11:13,fontWeight:v.aPagar>0?700:800,color:"#757575",marginTop:2}}>✓ Pago: {fmt(v.pago)}</div>}
-                      {v.chave==="sem" && <div style={{fontSize:13,fontWeight:800,color:"#8d6e63",marginTop:2}}>{fmt(v.total)}</div>}
+                      <div style={{fontWeight:700,fontSize:13,marginTop:6,color:"var(--t-fg-1a3a1a, #1a3a1a)"}}>{rotuloVencimentoCompra(v.chave)}</div>
+                      <div style={{fontSize:11,color:"var(--t-fg-888888, #888)",marginTop:4}}>{v.count ? `${v.count} lançamento${v.count===1?"":"s"}` : "Só vendas, sem compra vencendo"}</div>
+                      {v.aPagar>0 && <div style={{fontSize:13,fontWeight:800,color:"var(--t-fg-c62828, #c62828)",marginTop:2}}>A pagar: {fmt(v.aPagar)}</div>}
+                      {v.pago>0 && <div style={{fontSize:v.aPagar>0?11:13,fontWeight:v.aPagar>0?700:800,color:"var(--t-fg-757575, #757575)",marginTop:2}}>✓ Pago: {fmt(v.pago)}</div>}
+                      {v.chave==="sem" && <div style={{fontSize:13,fontWeight:800,color:"var(--t-fg-8d6e63, #8d6e63)",marginTop:2}}>{fmt(v.total)}</div>}
                       {v.receber>0 && (<>
-                        <div style={{fontSize:12,fontWeight:700,color:"#2e7d32",marginTop:2}}>A receber (vendas): {fmt(v.receber)}</div>
-                        <div style={{fontSize:11,fontWeight:700,color:saldo>=0?"#2e7d32":"#c62828",marginTop:2}}>Saldo do mês: {fmt(saldo)}</div>
+                        <div style={{fontSize:12,fontWeight:700,color:"var(--t-fg-2e7d32, #2e7d32)",marginTop:2}}>A receber (vendas): {fmt(v.receber)}</div>
+                        <div style={{fontSize:11,fontWeight:700,color:saldo>=0?"var(--t-fg-2e7d32, #2e7d32)":"var(--t-fg-c62828, #c62828)",marginTop:2}}>Saldo do mês: {fmt(saldo)}</div>
                       </>)}
                     </div>
                   );})}
@@ -11044,37 +11110,37 @@ function App() {
               <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(180px,1fr))",gap:12,marginBottom:16}}>
                 {comprasCategoriasList.map(c=>(
                   <div key={c.categoria} onClick={()=>setComprasCatSel(c.categoria)}
-                    style={{background:"#fff",borderRadius:10,padding:"16px",boxShadow:"0 1px 4px rgba(0,0,0,0.08)",cursor:"pointer"}}>
+                    style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,padding:"16px",boxShadow:"0 1px 4px rgba(0,0,0,0.08)",cursor:"pointer"}}>
                     <div style={{fontSize:24}}>{CATEGORIA_COMPRA_ICONS[c.categoria]||"📁"}</div>
-                    <div style={{fontWeight:700,fontSize:13,marginTop:6,color:"#1a3a1a"}}>{c.categoria}</div>
-                    <div style={{fontSize:11,color:"#888",marginTop:4}}>{c.count} lançamento{c.count===1?"":"s"}</div>
-                    <div style={{fontSize:13,fontWeight:800,color:"#00695c",marginTop:2}}>{fmt(c.total)}</div>
-                    {c.aPagar>0 && <div style={{fontSize:11,fontWeight:700,color:"#c62828",marginTop:2}}>A pagar: {fmt(c.aPagar)}</div>}
+                    <div style={{fontWeight:700,fontSize:13,marginTop:6,color:"var(--t-fg-1a3a1a, #1a3a1a)"}}>{c.categoria}</div>
+                    <div style={{fontSize:11,color:"var(--t-fg-888888, #888)",marginTop:4}}>{c.count} lançamento{c.count===1?"":"s"}</div>
+                    <div style={{fontSize:13,fontWeight:800,color:"var(--t-fg-00695c, #00695c)",marginTop:2}}>{fmt(c.total)}</div>
+                    {c.aPagar>0 && <div style={{fontSize:11,fontWeight:700,color:"var(--t-fg-c62828, #c62828)",marginTop:2}}>A pagar: {fmt(c.aPagar)}</div>}
                   </div>
                 ))}
               </div>
-              <div style={{background:"#fff",borderRadius:10,padding:"14px 18px",display:"flex",gap:8,alignItems:"center",boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
+              <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,padding:"14px 18px",display:"flex",gap:8,alignItems:"center",boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
                 <input placeholder="Nova categoria (ex: Calcário/Corretivos)" value={novaPastaNome} onChange={e=>setNovaPastaNome(e.target.value)}
-                  style={{flex:1,padding:"7px 10px",fontSize:12,border:"1px solid #ccc",borderRadius:6}}/>
+                  style={{flex:1,padding:"7px 10px",fontSize:12,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:6}}/>
                 <button onClick={()=>{if(novaPastaNome.trim()){setComprasCatSel(novaPastaNome.trim());setNovaPastaNome("");}}}
                   disabled={!novaPastaNome.trim()}
                   style={{padding:"7px 14px",background:"#00695c",color:"#fff",border:"none",borderRadius:6,fontSize:12,cursor:"pointer",opacity:novaPastaNome.trim()?1:0.5}}>+ Nova pasta de categoria</button>
               </div>
             </>) : (
               comprasRevendasList.length===0 ? (
-                <div style={{background:"#fff",borderRadius:10,padding:"24px",textAlign:"center",color:"#999",fontSize:12,boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
+                <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,padding:"24px",textAlign:"center",color:"var(--t-fg-999999, #999)",fontSize:12,boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
                   Nenhuma compra com revenda/fornecedor preenchido nesta safra ainda.
                 </div>
               ) : (
                 <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(180px,1fr))",gap:12,marginBottom:16}}>
                   {comprasRevendasList.map(rv=>(
                     <div key={rv.revenda} onClick={()=>setComprasRevendaSel(rv.revenda)}
-                      style={{background:"#fff",borderRadius:10,padding:"16px",boxShadow:"0 1px 4px rgba(0,0,0,0.08)",cursor:"pointer"}}>
+                      style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,padding:"16px",boxShadow:"0 1px 4px rgba(0,0,0,0.08)",cursor:"pointer"}}>
                       <div style={{fontSize:24}}>🏪</div>
-                      <div style={{fontWeight:700,fontSize:13,marginTop:6,color:"#1a3a1a"}}>{rv.revenda}</div>
-                      <div style={{fontSize:11,color:"#888",marginTop:4}}>{rv.count} lançamento{rv.count===1?"":"s"}</div>
-                      <div style={{fontSize:13,fontWeight:800,color:"#00695c",marginTop:2}}>{fmt(rv.total)}</div>
-                      {rv.aPagar>0 && <div style={{fontSize:11,fontWeight:700,color:"#c62828",marginTop:2}}>A pagar: {fmt(rv.aPagar)}</div>}
+                      <div style={{fontWeight:700,fontSize:13,marginTop:6,color:"var(--t-fg-1a3a1a, #1a3a1a)"}}>{rv.revenda}</div>
+                      <div style={{fontSize:11,color:"var(--t-fg-888888, #888)",marginTop:4}}>{rv.count} lançamento{rv.count===1?"":"s"}</div>
+                      <div style={{fontSize:13,fontWeight:800,color:"var(--t-fg-00695c, #00695c)",marginTop:2}}>{fmt(rv.total)}</div>
+                      {rv.aPagar>0 && <div style={{fontSize:11,fontWeight:700,color:"var(--t-fg-c62828, #c62828)",marginTop:2}}>A pagar: {fmt(rv.aPagar)}</div>}
                     </div>
                   ))}
                 </div>
@@ -11085,15 +11151,15 @@ function App() {
           {/* NÍVEL 2: registros da safra + categoria (ou revenda) selecionadas */}
           {comprasSafraSel && (comprasCatSel || comprasRevendaSel || comprasVencSel) && (<>
             {comprasCatSel ? (
-              <div style={{background:"#fff",borderRadius:10,padding:"14px 18px",marginBottom:14,boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
+              <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,padding:"14px 18px",marginBottom:14,boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
                 <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
                   <button onClick={()=>{setNewCompra(p=>({...p,safra:comprasSafraSel,categoria:comprasCatSel}));setAddingCompra(a=>!a);}}
-                    style={{padding:"6px 14px",background:"none",border:"1px dashed #00695c",color:"#00695c",borderRadius:6,fontSize:11,cursor:"pointer"}}>+ Lançamento manual</button>
+                    style={{padding:"6px 14px",background:"none",border:"1px dashed #00695c",color:"var(--t-fg-00695c, #00695c)",borderRadius:6,fontSize:11,cursor:"pointer"}}>+ Lançamento manual</button>
                   <button onClick={()=>{setShowImportCompra(true);setImportCompraPreview(null);setImportCompraErro("");}}
-                    style={{padding:"6px 14px",background:"#e0f2f1",border:"none",color:"#00695c",borderRadius:6,fontSize:11,fontWeight:700,cursor:"pointer"}}>📥 Importar planilha</button>
+                    style={{padding:"6px 14px",background:"var(--t-bg-e0f2f1, #e0f2f1)",border:"none",color:"var(--t-fg-00695c, #00695c)",borderRadius:6,fontSize:11,fontWeight:700,cursor:"pointer"}}>📥 Importar planilha</button>
                   <button onClick={exportarComprasPlanilha} disabled={!comprasRecordsFiltrados.length}
                     title="Exporta esta lista em .xlsx — só o que está na tabela, sem os painéis de análise. Pra imprimir e entregar em mãos, por exemplo pra quem confere a entrega das sementes."
-                    style={{padding:"6px 14px",background:"#e0f2f1",border:"none",color:"#00695c",borderRadius:6,fontSize:11,fontWeight:700,cursor:comprasRecordsFiltrados.length?"pointer":"default",opacity:comprasRecordsFiltrados.length?1:0.5}}>📊 Exportar planilha</button>
+                    style={{padding:"6px 14px",background:"var(--t-bg-e0f2f1, #e0f2f1)",border:"none",color:"var(--t-fg-00695c, #00695c)",borderRadius:6,fontSize:11,fontWeight:700,cursor:comprasRecordsFiltrados.length?"pointer":"default",opacity:comprasRecordsFiltrados.length?1:0.5}}>📊 Exportar planilha</button>
                   {comprasSafraSel===safraAtiva && CATEGORIAS_COMPRA_PADRAO.includes(comprasCatSel) && (
                     <button onClick={()=>{
                         const relatorio = atualizarCustoPorCategoria(comprasCatSel, comprasSafraSel);
@@ -11105,7 +11171,7 @@ function App() {
                   {comprasSafraSel===safraAtiva && (
                     <button data-apagar-pasta="1" onClick={()=>apagarTodosDaPasta(comprasCatSel)} disabled={!comprasRecordsFiltrados.length}
                       title="Apaga todos os lançamentos desta pasta na safra atual, pra reimportar a planilha limpa. Pede pra digitar APAGAR e guarda um ponto de retorno antes."
-                      style={{padding:"6px 14px",background:"#fff",border:"1px solid #e57373",borderRadius:6,color:"#c62828",fontSize:11,fontWeight:700,cursor:comprasRecordsFiltrados.length?"pointer":"default",opacity:comprasRecordsFiltrados.length?1:0.5}}>🗑 Apagar todos desta pasta</button>
+                      style={{padding:"6px 14px",background:"var(--t-bg-ffffff, #fff)",border:"1px solid #e57373",borderRadius:6,color:"var(--t-fg-c62828, #c62828)",fontSize:11,fontWeight:700,cursor:comprasRecordsFiltrados.length?"pointer":"default",opacity:comprasRecordsFiltrados.length?1:0.5}}>🗑 Apagar todos desta pasta</button>
                   )}
                   {/* Aparece mesmo sem nenhum lançamento automático na tela: é justamente quando
                       todos foram removidos que o usuário precisa refazer, e esconder o botão aí
@@ -11123,12 +11189,12 @@ function App() {
                         setComprasProgLancadas([]);
                       }}
                       title="Apaga os lançamentos marcados com 🔗 Programação e refaz todos, juntando num só o mesmo produto de várias culturas. Lançamento manual ou importado não é afetado."
-                      style={{padding:"6px 14px",background:"#fff3e0",border:"1px solid #ffb74d",borderRadius:6,color:"#e65100",fontSize:11,fontWeight:700,cursor:"pointer"}}>🔄 Relançar da Programação</button>
+                      style={{padding:"6px 14px",background:"var(--t-bg-fff3e0, #fff3e0)",border:"1px solid #ffb74d",borderRadius:6,color:"var(--t-fg-e65100, #e65100)",fontSize:11,fontWeight:700,cursor:"pointer"}}>🔄 Relançar da Programação</button>
                   )}
                   {(comprasCatSel||"").startsWith("Químicos") && (
                     <button onClick={()=>setConferirVolumes(v=>!v)}
                       title="Mostra, produto por produto, de qual cultura saiu cada volume e o que ficou de fora do lançamento — com o motivo."
-                      style={{padding:"6px 14px",background:conferirVolumes?"#1565C0":"#e3f2fd",border:"1px solid #90caf9",borderRadius:6,color:conferirVolumes?"#fff":"#1565C0",fontSize:11,fontWeight:700,cursor:"pointer"}}>🔎 Conferir volumes</button>
+                      style={{padding:"6px 14px",background:conferirVolumes?"#1565C0":"var(--t-bg-e3f2fd, #e3f2fd)",border:"1px solid var(--t-bd-90caf9, #90caf9)",borderRadius:6,color:conferirVolumes?"#fff":"var(--t-fg-1565c0, #1565C0)",fontSize:11,fontWeight:700,cursor:"pointer"}}>🔎 Conferir volumes</button>
                   )}
                 </div>
                 {conferirVolumes && (comprasCatSel||"").startsWith("Químicos") && (()=>{
@@ -11136,52 +11202,52 @@ function App() {
                   const todos = conferirVolumesProgramacao(temporada==="Inverno"?dataInverno:dataVerao, temporada);
                   const achados = conferirTodosProdutos ? todos : todos.filter(a=>a.temAlgoAContar);
                   return (
-                    <div data-conferencia="1" style={{background:"#fff",border:"1px solid #90caf9",borderRadius:8,padding:14,marginTop:10}}>
-                      <div style={{fontSize:12,fontWeight:700,color:"#1565C0",marginBottom:4}}>🔎 Conferência dos volumes — Programação {temporada}</div>
-                      <div style={{fontSize:11,color:"#888",marginBottom:8,lineHeight:1.5}}>
+                    <div data-conferencia="1" style={{background:"var(--t-bg-ffffff, #fff)",border:"1px solid var(--t-bd-90caf9, #90caf9)",borderRadius:8,padding:14,marginTop:10}}>
+                      <div style={{fontSize:12,fontWeight:700,color:"var(--t-fg-1565c0, #1565C0)",marginBottom:4}}>🔎 Conferência dos volumes — Programação {temporada}</div>
+                      <div style={{fontSize:11,color:"var(--t-fg-888888, #888)",marginBottom:8,lineHeight:1.5}}>
                         Produto que entrou em Compras mas deixou alguma cultura de fora, ou que corre risco de virar dois lançamentos.
                         Produto que está somando tudo certo não aparece — marque abaixo pra ver todos.
                       </div>
-                      <label style={{display:"flex",alignItems:"center",gap:6,fontSize:11,color:"#1565C0",marginBottom:10,cursor:"pointer"}}>
+                      <label style={{display:"flex",alignItems:"center",gap:6,fontSize:11,color:"var(--t-fg-1565c0, #1565C0)",marginBottom:10,cursor:"pointer"}}>
                         <input type="checkbox" checked={conferirTodosProdutos} onChange={e=>setConferirTodosProdutos(e.target.checked)}/>
                         Mostrar todos os produtos ({todos.length}), inclusive os que estão certos
                       </label>
                       {!achados.length && (
-                        <div style={{fontSize:12,color:"#2e7d32",fontWeight:600}}>✓ Nenhum problema: todo produto lançado está com o volume completo de todas as culturas.</div>
+                        <div style={{fontSize:12,color:"var(--t-fg-2e7d32, #2e7d32)",fontWeight:600}}>✓ Nenhum problema: todo produto lançado está com o volume completo de todas as culturas.</div>
                       )}
                       {achados.map((a,i)=>(
-                        <div key={i} style={{borderTop:i?"1px solid #f0f0f0":"none",padding:"10px 0"}}>
-                          <div style={{fontSize:12,fontWeight:700,color:"#333"}}>{a.produto}</div>
-                          <div style={{fontSize:11,color:"#2e7d32",marginTop:3}}>
+                        <div key={i} style={{borderTop:i?"1px solid var(--t-bd-f0f0f0, #f0f0f0)":"none",padding:"10px 0"}}>
+                          <div style={{fontSize:12,fontWeight:700,color:"var(--t-fg-333333, #333)"}}>{a.produto}</div>
+                          <div style={{fontSize:11,color:"var(--t-fg-2e7d32, #2e7d32)",marginTop:3}}>
                             Entrou: {a.dentro.map(d=>`${d.cultura} ${fmtN(d.qtd,2)} ${d.unidade}`).join(" · ")}
                             {/* Só mostra o total quando a unidade é a mesma: somar litro com quilo
                                 daria um número que não quer dizer nada. */}
                             {a.totalPorUnidade.length===1 && <> = <b>{fmtN(a.totalPorUnidade[0].qtd,2)} {a.totalPorUnidade[0].unidade}</b></>}
                           </div>
                           {a.faltando.map((f,j)=>(
-                            <div key={j} style={{fontSize:11,color:"#c62828",marginTop:3}}>
+                            <div key={j} style={{fontSize:11,color:"var(--t-fg-c62828, #c62828)",marginTop:3}}>
                               ⚠ Ficou de fora: <b>{f.cultura}</b> ({f.categoria}) {f.qtd>0?`${fmtN(f.qtd,2)} ${f.unidade} `:""}— {f.motivo}
                             </div>
                           ))}
                           {a.alertas.map((t,j)=>(
-                            <div key={j} style={{fontSize:11,color:"#e65100",marginTop:3}}>⚠ {t}</div>
+                            <div key={j} style={{fontSize:11,color:"var(--t-fg-e65100, #e65100)",marginTop:3}}>⚠ {t}</div>
                           ))}
                           {a.outros.map((o,j)=>(
-                            <div key={j} style={{fontSize:11,color:"#999",marginTop:3}}>
+                            <div key={j} style={{fontSize:11,color:"var(--t-fg-999999, #999)",marginTop:3}}>
                               ○ Fora de propósito: <b>{o.cultura}</b> {o.qtd>0?`${fmtN(o.qtd,2)} ${o.unidade} `:""}— {o.motivo}
                             </div>
                           ))}
                         </div>
                       ))}
-                      <div style={{fontSize:11,color:"#888",marginTop:8,lineHeight:1.5}}>
+                      <div style={{fontSize:11,color:"var(--t-fg-888888, #888)",marginTop:8,lineHeight:1.5}}>
                         Depois de completar o que faltou na Programação, volte aqui e use <b>🔄 Relançar da Programação</b> pra refazer os lançamentos com o volume certo.
                       </div>
                     </div>
                   );
                 })()}
-                <div style={{fontSize:11,color:"#999",marginTop:8}}>Fechar uma cotação de adubação lança automaticamente aqui. Use o lançamento manual para registrar compras feitas fora da cotação (ex: calcário, gesso, semente de planta de cobertura).</div>
+                <div style={{fontSize:11,color:"var(--t-fg-999999, #999)",marginTop:8}}>Fechar uma cotação de adubação lança automaticamente aqui. Use o lançamento manual para registrar compras feitas fora da cotação (ex: calcário, gesso, semente de planta de cobertura).</div>
                 {custoCompraMsg && custoCompraMsg.categoria===comprasCatSel && (
-                  <div style={{padding:"8px 14px",background:"#e3f2fd",color:"#1565C0",borderRadius:6,fontSize:12,marginTop:8}}>
+                  <div style={{padding:"8px 14px",background:"var(--t-bg-e3f2fd, #e3f2fd)",color:"var(--t-fg-1565c0, #1565C0)",borderRadius:6,fontSize:12,marginTop:8}}>
                     {custoCompraMsg.importadas != null
                       ? `✓ ${custoCompraMsg.importadas} compra(s) lançadas. ${custoCompraMsg.vinculadas} vinculada(s) à Programação, atualizando o preço de compra de ${custoCompraMsg.tocados} produto(s).`
                       : custoCompraMsg.relatorio.length===0
@@ -11194,15 +11260,15 @@ function App() {
               comprasVencSel ? (()=>{
                 const g = comprasVencimentosList.find(v=>v.chave===comprasVencSel) || { total:0, receber:0 };
                 return (
-                  <div style={{fontSize:12,color:"#555",marginBottom:14,lineHeight:1.6}}>
+                  <div style={{fontSize:12,color:"var(--t-fg-555555, #555)",marginBottom:14,lineHeight:1.6}}>
                     Compras desta safra com vencimento em <b>{rotuloVencimentoCompra(comprasVencSel)}</b>, de qualquer categoria, por data de vencimento.<br/>
-                    {g.aPagar>0 && <b style={{color:"#c62828",marginRight:8}}>A pagar: {fmt(g.aPagar)}</b>}
-                    {g.pago>0 && <b style={{color:"#757575",marginRight:8}}>✓ Pago: {fmt(g.pago)}</b>}
-                    {comprasVencSel==="sem" && <b style={{color:"#8d6e63"}}>Total: {fmt(g.total)}</b>}
-                    {g.receber>0 && <> · <b style={{color:"#2e7d32"}}>A receber de vendas no mês: {fmt(g.receber)}</b> · <b style={{color:g.receber-g.total>=0?"#2e7d32":"#c62828"}}>Saldo: {fmt(g.receber-g.total)}</b></>}
+                    {g.aPagar>0 && <b style={{color:"var(--t-fg-c62828, #c62828)",marginRight:8}}>A pagar: {fmt(g.aPagar)}</b>}
+                    {g.pago>0 && <b style={{color:"var(--t-fg-757575, #757575)",marginRight:8}}>✓ Pago: {fmt(g.pago)}</b>}
+                    {comprasVencSel==="sem" && <b style={{color:"var(--t-fg-8d6e63, #8d6e63)"}}>Total: {fmt(g.total)}</b>}
+                    {g.receber>0 && <> · <b style={{color:"var(--t-fg-2e7d32, #2e7d32)"}}>A receber de vendas no mês: {fmt(g.receber)}</b> · <b style={{color:g.receber-g.total>=0?"var(--t-fg-2e7d32, #2e7d32)":"var(--t-fg-c62828, #c62828)"}}>Saldo: {fmt(g.receber-g.total)}</b></>}
                     {(g.vendas||[]).length>0 && (
-                      <div data-vendas-do-mes="1" style={{marginTop:8,background:"#f1f8e9",borderRadius:8,padding:"8px 12px",overflowX:"auto"}}>
-                        <div style={{fontSize:11,fontWeight:700,color:"#2e7d32",marginBottom:4}}>Vendas que entram no mês ({g.vendas.length})</div>
+                      <div data-vendas-do-mes="1" style={{marginTop:8,background:"var(--t-bg-f1f8e9, #f1f8e9)",borderRadius:8,padding:"8px 12px",overflowX:"auto"}}>
+                        <div style={{fontSize:11,fontWeight:700,color:"var(--t-fg-2e7d32, #2e7d32)",marginBottom:4}}>Vendas que entram no mês ({g.vendas.length})</div>
                         <table style={{borderCollapse:"collapse",fontSize:11,width:"100%"}}><tbody>
                           {[...g.vendas].sort((a,b)=>{ const pa=parseDataFlexivel(a.dataPagamento), pb=parseDataFlexivel(b.dataPagamento); return (pa?pa.d:0)-(pb?pb.d:0); }).map(v=>{
                             const nv = x => typeof x === "number" ? x : parseNumBR(x);
@@ -11221,7 +11287,7 @@ function App() {
                   </div>
                 );
               })() :
-              <div style={{fontSize:11,color:"#999",marginBottom:14}}>Todas as compras dessa revenda nesta safra, de qualquer categoria — útil pra montar o próximo pedido.</div>
+              <div style={{fontSize:11,color:"var(--t-fg-999999, #999)",marginBottom:14}}>Todas as compras dessa revenda nesta safra, de qualquer categoria — útil pra montar o próximo pedido.</div>
             )}
 
             {showImportCompra && (
@@ -11229,9 +11295,9 @@ function App() {
                 {/* Com a prévia aberta a janela ocupa quase a tela toda: são 9 colunas e o menu de
                     vínculo com a Programação, e numa janela estreita era preciso rolar de lado
                     pra comparar o produto da planilha com o da Programação. */}
-                <div data-import-compra="1" style={{background:"#fff",borderRadius:10,padding:20,maxWidth:importCompraPreview?1500:680,width:"100%",maxHeight:"92vh",overflowY:"auto"}}>
-                  <div style={{fontWeight:700,fontSize:14,color:"#00695c",marginBottom:10}}>📥 Importar compras (planilha)</div>
-                  <div style={{fontSize:12,color:"#666",marginBottom:12}}>
+                <div data-import-compra="1" style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,padding:20,maxWidth:importCompraPreview?1500:680,width:"100%",maxHeight:"92vh",overflowY:"auto"}}>
+                  <div style={{fontWeight:700,fontSize:14,color:"var(--t-fg-00695c, #00695c)",marginBottom:10}}>📥 Importar compras (planilha)</div>
+                  <div style={{fontSize:12,color:"var(--t-fg-666666, #666)",marginBottom:12}}>
                     Arquivo .xlsx, .xls ou .csv com colunas: <b>Produto</b>, <b>Unidade</b>, <b>Quantidade</b>, <b>Preço Fechado</b> (ou Valor Total), <b>Fornecedor</b>, <b>Vencimento</b>/<b>Obs</b> (opcional). Todas as linhas entram na safra <b>{comprasSafraSel}</b>, categoria <b>{comprasCatSel}</b> — a mesma pasta onde você está agora.
                   </div>
                   {!importCompraPreview ? (
@@ -11297,30 +11363,30 @@ function App() {
                     }} style={{marginBottom:10}}/>
                   ) : (
                     <div style={{overflowX:"auto",marginBottom:14}}>
-                      <div style={{fontSize:12,color:"#00695c",marginBottom:8}}>{importCompraPreview.length} compra(s) prontas pra importar:</div>
+                      <div style={{fontSize:12,color:"var(--t-fg-00695c, #00695c)",marginBottom:8}}>{importCompraPreview.length} compra(s) prontas pra importar:</div>
                       <table style={{width:"100%",borderCollapse:"collapse",fontSize:11}}>
-                        <thead><tr style={{background:"#e0f2f1"}}>
+                        <thead><tr style={{background:"var(--t-bg-e0f2f1, #e0f2f1)"}}>
                           {["Produto","Unidade","Quantidade","Preço Unit.","Total","Fornecedor","Data","Obs","Na Programação"].map(h=>(
-                            <th key={h} style={{padding:"5px 7px",textAlign:"left",color:"#00695c",textTransform:"uppercase",fontSize:9,whiteSpace:"nowrap"}}>{h}</th>
+                            <th key={h} style={{padding:"5px 7px",textAlign:"left",color:"var(--t-fg-00695c, #00695c)",textTransform:"uppercase",fontSize:9,whiteSpace:"nowrap"}}>{h}</th>
                           ))}
                         </tr></thead>
                         <tbody>
                           {importCompraPreview.map((r,i)=>{
                             const confirmar = r.vinculoNivel === "sugestao";
                             return (
-                            <tr key={r.id} style={{background:confirmar?"#fffde7":(i%2===0?"#fff":"#fafafa")}}>
+                            <tr key={r.id} style={{background:confirmar?"var(--t-bg-fffde7, #fffde7)":(i%2===0?"var(--t-bg-ffffff, #fff)":"var(--t-bg-fafafa, #fafafa)")}}>
                               <td style={{padding:"5px 7px",fontWeight:600}}>{r.produto}
-                                {r.jaImportadaId && <div style={{fontSize:9,color:"#1565C0",fontWeight:600}}>já está em Compras — não duplica, só atualiza o vínculo</div>}
-                                {r.conversaoDose && <div style={{fontSize:9,color:"#6a1b9a",fontWeight:600}}>🧪 {fmtQtd(r.conversaoDose.doses)} doses × {r.conversaoDose.tamanho} → {fmt(r.conversaoDose.precoDose)}/dose = {fmt(r.precoUnitario)}/{r.unidade}</div>}
+                                {r.jaImportadaId && <div style={{fontSize:9,color:"var(--t-fg-1565c0, #1565C0)",fontWeight:600}}>já está em Compras — não duplica, só atualiza o vínculo</div>}
+                                {r.conversaoDose && <div style={{fontSize:9,color:"var(--t-fg-6a1b9a, #6a1b9a)",fontWeight:600}}>🧪 {fmtQtd(r.conversaoDose.doses)} doses × {r.conversaoDose.tamanho} → {fmt(r.conversaoDose.precoDose)}/dose = {fmt(r.precoUnitario)}/{r.unidade}</div>}
                                 {(()=>{ const c = r.vinculoChave && candidatosImportCompra.find(x=>x.chave===r.vinculoChave);
-                                  return c && c.doseConflito ? <div style={{fontSize:9,color:"#c62828",fontWeight:600}}>⚠ tamanho da dose diferente no Obs da Programação ({c.doseConflito}) — não converti pra litros; acerte o Obs e importe de novo</div> : null; })()}</td>
+                                  return c && c.doseConflito ? <div style={{fontSize:9,color:"var(--t-fg-c62828, #c62828)",fontWeight:600}}>⚠ tamanho da dose diferente no Obs da Programação ({c.doseConflito}) — não converti pra litros; acerte o Obs e importe de novo</div> : null; })()}</td>
                               <td style={{padding:"5px 7px"}}>{r.unidade}</td>
                               <td style={{padding:"5px 7px",textAlign:"right"}}>{fmtQtd(r.quantidade)}</td>
                               <td style={{padding:"5px 7px",textAlign:"right"}}>{fmt(r.precoUnitario)}</td>
                               <td style={{padding:"5px 7px",textAlign:"right",fontWeight:600}}>{fmt(r.valorTotal)}</td>
                               <td style={{padding:"5px 7px"}}>{r.fornecedor||"—"}</td>
                               <td style={{padding:"5px 7px"}}>{r.data||"—"}</td>
-                              <td style={{padding:"5px 7px",color:"#888"}}>{r.obs||"—"}</td>
+                              <td style={{padding:"5px 7px",color:"var(--t-fg-888888, #888)"}}>{r.obs||"—"}</td>
                               <td style={{padding:"5px 7px",whiteSpace:"nowrap"}}>
                                 <select value={r.vinculoChave||""}
                                   onChange={e=>setImportCompraPreview(ls => ls.map(x => {
@@ -11344,31 +11410,31 @@ function App() {
                                       vinculoNivel:e.target.value?"confirmado":null, vinculoMotivo:"escolhido à mão"};
                                   }))}
                                   style={{maxWidth:340,padding:"3px 5px",fontSize:11,borderRadius:4,
-                                    border:"1px solid "+(confirmar?"#ffb74d":"#ccc")}}>
+                                    border:"1px solid "+(confirmar?"#ffb74d":"var(--t-bd-cccccc, #ccc)")}}>
                                   <option value="">— não vincular (só compra) —</option>
                                   {candidatosImportCompra.map(c=>(
                                     <option key={c.chave} value={c.chave}>{c.nome}{c.culturas.length>1?` (${c.culturas.length} culturas)`:""}</option>
                                   ))}
                                 </select>
-                                <div style={{fontSize:9,marginTop:2,color:confirmar?"#e65100":r.vinculoChave?"#2e7d32":"#999"}}>
+                                <div style={{fontSize:9,marginTop:2,color:confirmar?"var(--t-fg-e65100, #e65100)":r.vinculoChave?"var(--t-fg-2e7d32, #2e7d32)":"var(--t-fg-999999, #999)"}}>
                                   {confirmar ? "❓ confira: "+r.vinculoMotivo
                                     : r.vinculoChave ? "✓ "+(r.vinculoMotivo||"vinculado")
                                     : "não achei na Programação"}
                                 </div>
                                 {r.renomearPara && !r.manterNome && (
                                   <div title="A Programação passa a mostrar o nome do produto que foi comprado, em todas as culturas. O ingrediente ativo fica guardado."
-                                    style={{fontSize:9,marginTop:2,color:"#1565C0",fontWeight:700}}>
+                                    style={{fontSize:9,marginTop:2,color:"var(--t-fg-1565c0, #1565C0)",fontWeight:700}}>
                                     ✎ renomeia na Programação para “{r.renomearPara}”
-                                    <label style={{marginLeft:6,fontWeight:400,color:"#555",cursor:"pointer"}}>
+                                    <label style={{marginLeft:6,fontWeight:400,color:"var(--t-fg-555555, #555)",cursor:"pointer"}}>
                                       <input type="checkbox" checked={false} onChange={()=>setImportCompraPreview(ls=>ls.map(x=>x.id===r.id?{...x,manterNome:true}:x))} style={{verticalAlign:"middle",margin:"0 2px"}}/>manter o nome atual
                                     </label>
                                   </div>
                                 )}
                                 {r.renomearPara && r.manterNome && (
-                                  <div style={{fontSize:9,marginTop:2,color:"#555"}}>mantém o nome da Programação · <span onClick={()=>setImportCompraPreview(ls=>ls.map(x=>x.id===r.id?{...x,manterNome:false}:x))} style={{color:"#1565C0",cursor:"pointer",textDecoration:"underline"}}>usar “{r.renomearPara}”</span></div>
+                                  <div style={{fontSize:9,marginTop:2,color:"var(--t-fg-555555, #555)"}}>mantém o nome da Programação · <span onClick={()=>setImportCompraPreview(ls=>ls.map(x=>x.id===r.id?{...x,manterNome:false}:x))} style={{color:"var(--t-fg-1565c0, #1565C0)",cursor:"pointer",textDecoration:"underline"}}>usar “{r.renomearPara}”</span></div>
                                 )}
                                 {r.doseFator && (
-                                  <div style={{fontSize:9,marginTop:2,color:"#c62828",fontWeight:700}}>
+                                  <div style={{fontSize:9,marginTop:2,color:"var(--t-fg-c62828, #c62828)",fontWeight:700}}>
                                     ⚖ concentração {r.doseFator.de} → {r.doseFator.para}: dose na Programação ×{String(Math.round(r.doseFator.fator*100)/100).replace(".", ",")}
                                   </div>
                                 )}
@@ -11379,10 +11445,10 @@ function App() {
                       </table>
                     </div>
                   )}
-                  {importCompraErro && <div style={{fontSize:12,color:"#c62828",marginBottom:10}}>{importCompraErro}</div>}
+                  {importCompraErro && <div style={{fontSize:12,color:"var(--t-fg-c62828, #c62828)",marginBottom:10}}>{importCompraErro}</div>}
                   <div style={{display:"flex",justifyContent:"flex-end",gap:8}}>
                     <button onClick={()=>{setShowImportCompra(false);setImportCompraPreview(null);setImportCompraErro("");}}
-                      style={{padding:"7px 14px",background:"#eee",border:"none",borderRadius:6,fontSize:12,cursor:"pointer"}}>Cancelar</button>
+                      style={{padding:"7px 14px",background:"var(--t-bg-eeeeee, #eee)",border:"none",borderRadius:6,fontSize:12,cursor:"pointer"}}>Cancelar</button>
                     {importCompraPreview && (
                       <button onClick={()=>{
                         // vinculoNivel/vinculoMotivo são só da prévia e não ficam guardados, mas
@@ -11411,49 +11477,49 @@ function App() {
             {comprasForaDaProgramacao.size > 0 && (()=>{
               const nomes = [...new Set(comprasRecordsFiltrados.filter(r=>comprasForaDaProgramacao.has(r.id)).map(r=>r.produto.trim()))];
               return (
-                <div style={{background:"#fff3e0",border:"1px solid #ffb74d",borderRadius:8,padding:"10px 14px",marginBottom:10}}>
-                  <div style={{fontSize:12,fontWeight:700,color:"#e65100",marginBottom:4}}>
+                <div style={{background:"var(--t-bg-fff3e0, #fff3e0)",border:"1px solid #ffb74d",borderRadius:8,padding:"10px 14px",marginBottom:10}}>
+                  <div style={{fontSize:12,fontWeight:700,color:"var(--t-fg-e65100, #e65100)",marginBottom:4}}>
                     ⚠ {nomes.length} produto(s) comprados que não estão na Programação {(comprasCatSel||"").includes("Inverno")?"Inverno":"Verão"}
                   </div>
-                  <div style={{fontSize:12,color:"#8a4b00",lineHeight:1.6}}>{nomes.join(" · ")}</div>
-                  <div style={{fontSize:10,color:"#a06a30",marginTop:5}}>
+                  <div style={{fontSize:12,color:"var(--t-fg-8a4b00, #8a4b00)",lineHeight:1.6}}>{nomes.join(" · ")}</div>
+                  <div style={{fontSize:10,color:"var(--t-fg-a06a30, #a06a30)",marginTop:5}}>
                     Enquanto não estiverem cadastrados lá, essas compras não entram no custo da lavoura. Cadastre na Programação e esta marca some sozinha.
                   </div>
                 </div>
               );
             })()}
 
-            <div style={{background:"#fff",borderRadius:10,overflow:"hidden",boxShadow:"0 1px 4px rgba(0,0,0,0.07)"}}>
+            <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,overflow:"hidden",boxShadow:"0 1px 4px rgba(0,0,0,0.07)"}}>
               <div style={{overflowX:"auto"}}>
               <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
                 <thead>
-                  <tr style={{background:"#e0f2f1"}}>
+                  <tr style={{background:"var(--t-bg-e0f2f1, #e0f2f1)"}}>
                     {((comprasCatSel||"").startsWith("Sementes")
                       ? ["Data Compra","Produto","Tratamento de Sementes","Unid.","Qtd.","Preço Unit.","Total","Fornecedor","Vencimento",""]
                       : (comprasRevendaSel || comprasVencSel)
                       ? ["Data Compra","Produto","Categoria","Unid.","Qtd.","Preço Unit.","Total","Fornecedor","Vencimento",""]
                       : ["Data Compra","Produto","Unid.","Qtd.","Preço Unit.","Total","Fornecedor","Vencimento",""]).map(h=>(
-                      <th key={h} style={{padding:"7px 9px",textAlign:["Data Compra","Produto","Tratamento de Sementes","Categoria","Fornecedor","Vencimento"].includes(h)?"left":"right",color:"#00695c",fontSize:10,letterSpacing:1,textTransform:"uppercase",borderBottom:"1px solid #80cbc4",whiteSpace:"nowrap"}}>{h}</th>
+                      <th key={h} style={{padding:"7px 9px",textAlign:["Data Compra","Produto","Tratamento de Sementes","Categoria","Fornecedor","Vencimento"].includes(h)?"left":"right",color:"var(--t-fg-00695c, #00695c)",fontSize:10,letterSpacing:1,textTransform:"uppercase",borderBottom:"1px solid #80cbc4",whiteSpace:"nowrap"}}>{h}</th>
                     ))}
                   </tr>
                 </thead>
                 <tbody>
                   {comprasRecordsFiltrados.map((r,i)=>(
-                    <tr key={r.id} style={{background:i%2===0?"#fff":"#fafafa"}}>
+                    <tr key={r.id} style={{background:i%2===0?"var(--t-bg-ffffff, #fff)":"var(--t-bg-fafafa, #fafafa)"}}>
                       <td style={{padding:"6px 9px"}}><RecEditCell recKey={"compra|"+r.id} field="data" value={r.data} onCommit={v=>updateRecordField(setComprasRecords,r.id,"data",v)}/></td>
                       <td style={{padding:"6px 9px",fontWeight:600}}>
                         <RecEditCell recKey={"compra|"+r.id} field="produto" value={r.produto} onCommit={v=>updateRecordField(setComprasRecords,r.id,"produto",v)}/>
-                        {r.origemProg && <span title="Veio automático da Programação (produto com preço, revenda e vencimento preenchidos). Editar aqui é temporário: muda na Programação que atualiza aqui." style={{background:"#e8f5e9",color:"#2e7d32",borderRadius:8,padding:"1px 6px",fontSize:9,fontWeight:700,whiteSpace:"nowrap"}}>🔗 Programação</span>}
-                        {comprasForaDaProgramacao.has(r.id) && <span title="Comprado, mas não existe na Programação desta safra. Cadastre lá pra esta compra entrar no custo da lavoura — a marca some sozinha quando o produto aparecer." style={{background:"#fff3e0",color:"#e65100",borderRadius:8,padding:"1px 6px",fontSize:9,fontWeight:700,whiteSpace:"nowrap",marginLeft:4}}>⚠ fora da Programação</span>}
+                        {r.origemProg && <span title="Veio automático da Programação (produto com preço, revenda e vencimento preenchidos). Editar aqui é temporário: muda na Programação que atualiza aqui." style={{background:"var(--t-bg-e8f5e9, #e8f5e9)",color:"var(--t-fg-2e7d32, #2e7d32)",borderRadius:8,padding:"1px 6px",fontSize:9,fontWeight:700,whiteSpace:"nowrap"}}>🔗 Programação</span>}
+                        {comprasForaDaProgramacao.has(r.id) && <span title="Comprado, mas não existe na Programação desta safra. Cadastre lá pra esta compra entrar no custo da lavoura — a marca some sozinha quando o produto aparecer." style={{background:"var(--t-bg-fff3e0, #fff3e0)",color:"var(--t-fg-e65100, #e65100)",borderRadius:8,padding:"1px 6px",fontSize:9,fontWeight:700,whiteSpace:"nowrap",marginLeft:4}}>⚠ fora da Programação</span>}
                       </td>
                       {(comprasCatSel||"").startsWith("Sementes") && (
                         <td style={{padding:"6px 9px"}}><RecEditCell recKey={"compra|"+r.id} field="tratamento" value={r.tratamento} onCommit={v=>updateRecordField(setComprasRecords,r.id,"tratamento",v)}/></td>
                       )}
                       {(comprasRevendaSel || comprasVencSel) && (
-                        <td style={{padding:"6px 9px",color:"#666"}}><RecEditCell recKey={"compra|"+r.id} field="categoria" value={r.categoria} onCommit={v=>updateRecordField(setComprasRecords,r.id,"categoria",v)}/></td>
+                        <td style={{padding:"6px 9px",color:"var(--t-fg-666666, #666)"}}><RecEditCell recKey={"compra|"+r.id} field="categoria" value={r.categoria} onCommit={v=>updateRecordField(setComprasRecords,r.id,"categoria",v)}/></td>
                       )}
                       <td style={{padding:"6px 9px",textAlign:"right"}}>
-                        <select value={r.unidade} onChange={e=>updateRecordField(setComprasRecords,r.id,"unidade",e.target.value)} style={{padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3}}>
+                        <select value={r.unidade} onChange={e=>updateRecordField(setComprasRecords,r.id,"unidade",e.target.value)} style={{padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3}}>
                           <option value="TN">TN</option>
                           <option value="KG">KG</option>
                           <option value="kg">kg</option>
@@ -11465,25 +11531,25 @@ function App() {
                       </td>
                       <td style={{padding:"6px 9px",textAlign:"right"}}><RecEditCell recKey={"compra|"+r.id} field="quantidade" type="number" align="right" value={fmtQtd(r.quantidade)} onCommit={v=>updateCompraQtdPreco(r.id,"quantidade",v)}/></td>
                       <td style={{padding:"6px 9px",textAlign:"right"}}><RecEditCell recKey={"compra|"+r.id} field="precoUnitario" type="number" align="right" value={fmt(r.precoUnitario)} onCommit={v=>updateCompraQtdPreco(r.id,"precoUnitario",v)}/></td>
-                      <td style={{padding:"6px 9px",textAlign:"right",fontWeight:700,color:"#00695c"}}>{fmt(r.valorTotal)}</td>
+                      <td style={{padding:"6px 9px",textAlign:"right",fontWeight:700,color:"var(--t-fg-00695c, #00695c)"}}>{fmt(r.valorTotal)}</td>
                       <td style={{padding:"6px 9px"}}><RecEditCell recKey={"compra|"+r.id} field="fornecedor" value={r.fornecedor} onCommit={v=>updateRecordField(setComprasRecords,r.id,"fornecedor",v)}/></td>
-                      <td style={{padding:"6px 9px",color:"#888"}}><div style={{display:"flex",alignItems:"center",gap:6}}><RecEditCell recKey={"compra|"+r.id} field="obs" value={r.obs} onCommit={v=>updateRecordField(setComprasRecords,r.id,"obs",v)}/>{parseDataBR(r.obs) && (situacaoPagamentoCompra(r)==="pago"
-                         ? <span data-situacao-pag="pago" title="Vencimento já passou: conta considerada paga" style={{fontSize:10,fontWeight:700,color:"#757575",background:"#eeeeee",borderRadius:4,padding:"1px 5px",whiteSpace:"nowrap"}}>✓ pago</span>
-                         : <span data-situacao-pag="apagar" style={{fontSize:10,fontWeight:700,color:"#c62828",background:"#ffebee",borderRadius:4,padding:"1px 5px",whiteSpace:"nowrap"}}>a pagar</span>)}</div></td>
+                      <td style={{padding:"6px 9px",color:"var(--t-fg-888888, #888)"}}><div style={{display:"flex",alignItems:"center",gap:6}}><RecEditCell recKey={"compra|"+r.id} field="obs" value={r.obs} onCommit={v=>updateRecordField(setComprasRecords,r.id,"obs",v)}/>{parseDataBR(r.obs) && (situacaoPagamentoCompra(r)==="pago"
+                         ? <span data-situacao-pag="pago" title="Vencimento já passou: conta considerada paga" style={{fontSize:10,fontWeight:700,color:"var(--t-fg-757575, #757575)",background:"var(--t-bg-eeeeee, #eeeeee)",borderRadius:4,padding:"1px 5px",whiteSpace:"nowrap"}}>✓ pago</span>
+                         : <span data-situacao-pag="apagar" style={{fontSize:10,fontWeight:700,color:"var(--t-fg-c62828, #c62828)",background:"var(--t-bg-ffebee, #ffebee)",borderRadius:4,padding:"1px 5px",whiteSpace:"nowrap"}}>a pagar</span>)}</div></td>
                       <td style={{padding:"6px 4px",textAlign:"center"}}>
                         <button onClick={()=>{if(window.confirm("Remover compra?"))deleteRecord(setComprasRecords,r.id);}} style={{background:"none",border:"none",cursor:"pointer",color:"#e57373",fontSize:14}}>✕</button>
                       </td>
                     </tr>
                   ))}
                   {addingCompra && (
-                    <tr style={{background:"#fffde7"}}>
-                      <td style={{padding:"5px 6px"}}><input placeholder="Data Compra" value={newCompra.data} onChange={e=>setNewCompra(p=>({...p,data:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3}}/></td>
-                      <td style={{padding:"5px 6px"}}><input placeholder="Produto" value={newCompra.produto} onChange={e=>setNewCompra(p=>({...p,produto:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3}}/></td>
+                    <tr style={{background:"var(--t-bg-fffde7, #fffde7)"}}>
+                      <td style={{padding:"5px 6px"}}><input placeholder="Data Compra" value={newCompra.data} onChange={e=>setNewCompra(p=>({...p,data:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3}}/></td>
+                      <td style={{padding:"5px 6px"}}><input placeholder="Produto" value={newCompra.produto} onChange={e=>setNewCompra(p=>({...p,produto:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3}}/></td>
                       {(comprasCatSel||"").startsWith("Sementes") && (
-                        <td style={{padding:"5px 6px"}}><input placeholder="Tratamento de Sementes" value={newCompra.tratamento} onChange={e=>setNewCompra(p=>({...p,tratamento:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3}}/></td>
+                        <td style={{padding:"5px 6px"}}><input placeholder="Tratamento de Sementes" value={newCompra.tratamento} onChange={e=>setNewCompra(p=>({...p,tratamento:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3}}/></td>
                       )}
                       <td style={{padding:"5px 6px"}}>
-                        <select value={newCompra.unidade} onChange={e=>setNewCompra(p=>({...p,unidade:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3}}>
+                        <select value={newCompra.unidade} onChange={e=>setNewCompra(p=>({...p,unidade:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3}}>
                           <option value="TN">TN</option>
                           <option value="KG">KG</option>
                           <option value="kg">kg</option>
@@ -11493,19 +11559,19 @@ function App() {
                           <option value="sc">sc</option>
                         </select>
                       </td>
-                      <td style={{padding:"5px 6px"}}><input placeholder="Qtd." type="text" inputMode="decimal" value={newCompra.quantidade} onChange={e=>setNewCompra(p=>({...p,quantidade:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3}}/></td>
-                      <td style={{padding:"5px 6px"}}><input placeholder="Preço Unit." type="text" inputMode="decimal" value={newCompra.precoUnitario} onChange={e=>setNewCompra(p=>({...p,precoUnitario:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3}}/></td>
-                      <td style={{padding:"5px 6px",textAlign:"right",fontWeight:700,color:"#00695c"}}>{(parseNumBR(newCompra.quantidade)||0)*(parseNumBR(newCompra.precoUnitario)||0) > 0 ? fmt((parseNumBR(newCompra.quantidade)||0)*(parseNumBR(newCompra.precoUnitario)||0)) : ""}</td>
-                      <td style={{padding:"5px 6px"}}><input placeholder="Fornecedor" value={newCompra.fornecedor} onChange={e=>setNewCompra(p=>({...p,fornecedor:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3}}/></td>
-                      <td style={{padding:"5px 6px"}}><input placeholder="Vencimento" value={newCompra.obs} onChange={e=>setNewCompra(p=>({...p,obs:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid #ccc",borderRadius:3}}/></td>
+                      <td style={{padding:"5px 6px"}}><input placeholder="Qtd." type="text" inputMode="decimal" value={newCompra.quantidade} onChange={e=>setNewCompra(p=>({...p,quantidade:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3}}/></td>
+                      <td style={{padding:"5px 6px"}}><input placeholder="Preço Unit." type="text" inputMode="decimal" value={newCompra.precoUnitario} onChange={e=>setNewCompra(p=>({...p,precoUnitario:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3}}/></td>
+                      <td style={{padding:"5px 6px",textAlign:"right",fontWeight:700,color:"var(--t-fg-00695c, #00695c)"}}>{(parseNumBR(newCompra.quantidade)||0)*(parseNumBR(newCompra.precoUnitario)||0) > 0 ? fmt((parseNumBR(newCompra.quantidade)||0)*(parseNumBR(newCompra.precoUnitario)||0)) : ""}</td>
+                      <td style={{padding:"5px 6px"}}><input placeholder="Fornecedor" value={newCompra.fornecedor} onChange={e=>setNewCompra(p=>({...p,fornecedor:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3}}/></td>
+                      <td style={{padding:"5px 6px"}}><input placeholder="Vencimento" value={newCompra.obs} onChange={e=>setNewCompra(p=>({...p,obs:e.target.value}))} style={{width:"100%",padding:"3px 5px",fontSize:11,border:"1px solid var(--t-bd-cccccc, #ccc)",borderRadius:3}}/></td>
                       <td style={{padding:"5px 6px"}}>
                         <button onClick={submitCompra} style={{background:"#00695c",color:"#fff",border:"none",borderRadius:4,padding:"3px 8px",cursor:"pointer",fontSize:12,marginRight:3}}>✓</button>
-                        <button onClick={()=>setAddingCompra(false)} style={{background:"#eee",border:"none",borderRadius:4,padding:"3px 6px",cursor:"pointer",fontSize:12}}>✕</button>
+                        <button onClick={()=>setAddingCompra(false)} style={{background:"var(--t-bg-eeeeee, #eee)",border:"none",borderRadius:4,padding:"3px 6px",cursor:"pointer",fontSize:12}}>✕</button>
                       </td>
                     </tr>
                   )}
                   {comprasRecordsFiltrados.length===0 && !addingCompra && (
-                    <tr><td colSpan={9 + ((comprasCatSel||"").startsWith("Sementes")?1:0) + ((comprasRevendaSel||comprasVencSel)?1:0)} style={{padding:"20px",textAlign:"center",color:"#bbb",fontSize:12}}>
+                    <tr><td colSpan={9 + ((comprasCatSel||"").startsWith("Sementes")?1:0) + ((comprasRevendaSel||comprasVencSel)?1:0)} style={{padding:"20px",textAlign:"center",color:"var(--t-fg-bbbbbb, #bbb)",fontSize:12}}>
                       {comprasVencSel ? "Nenhuma compra com esse vencimento." : comprasRevendaSel ? "Nenhuma compra registrada dessa revenda ainda." : "Nenhuma compra registrada aqui ainda. Feche uma cotação ou lance manualmente."}
                     </td></tr>
                   )}
@@ -11515,15 +11581,15 @@ function App() {
             </div>
 
             {mediasSementesPorCultura.length>0 && (
-              <div style={{background:"#fff",borderRadius:10,padding:"14px 18px",marginTop:14,boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
-                <div style={{fontSize:12,fontWeight:700,color:"#00695c",marginBottom:10,textTransform:"uppercase",letterSpacing:1}}>⚖️ Média de preço de sementes por cultura</div>
+              <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,padding:"14px 18px",marginTop:14,boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
+                <div style={{fontSize:12,fontWeight:700,color:"var(--t-fg-00695c, #00695c)",marginBottom:10,textTransform:"uppercase",letterSpacing:1}}>⚖️ Média de preço de sementes por cultura</div>
                 <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:10}}>
                   {mediasSementesPorCultura.map((m,i)=>(
-                    <div key={m.label+m.cultura+i} style={{background:"#e0f2f1",borderRadius:8,padding:"10px 12px",borderLeft:"3px solid #00695c"}}>
-                      <div style={{fontSize:12,fontWeight:700,color:"#00695c",marginBottom:4}}>{m.cultura} <span style={{fontWeight:400,fontSize:10,color:"#888"}}>({m.label})</span></div>
-                      <div style={{fontSize:15,fontWeight:800,color:"#004d40"}}>{fmt(m.precoMedio)}/ha</div>
-                      <div style={{fontSize:10,color:"#888",marginTop:2}}>{fmt(m.totalPago)} ÷ {fmtN(m.areaTotal,1)} ha</div>
-                      <div style={{fontSize:9,color:"#aaa"}}>área da linha de Sementes</div>
+                    <div key={m.label+m.cultura+i} style={{background:"var(--t-bg-e0f2f1, #e0f2f1)",borderRadius:8,padding:"10px 12px",borderLeft:"3px solid #00695c"}}>
+                      <div style={{fontSize:12,fontWeight:700,color:"var(--t-fg-00695c, #00695c)",marginBottom:4}}>{m.cultura} <span style={{fontWeight:400,fontSize:10,color:"var(--t-fg-888888, #888)"}}>({m.label})</span></div>
+                      <div style={{fontSize:15,fontWeight:800,color:"var(--t-fg-004d40, #004d40)"}}>{fmt(m.precoMedio)}/ha</div>
+                      <div style={{fontSize:10,color:"var(--t-fg-888888, #888)",marginTop:2}}>{fmt(m.totalPago)} ÷ {fmtN(m.areaTotal,1)} ha</div>
+                      <div style={{fontSize:9,color:"var(--t-fg-aaaaaa, #aaa)"}}>área da linha de Sementes</div>
                     </div>
                   ))}
                 </div>
@@ -11550,39 +11616,39 @@ function App() {
         const TABS = [["adub","🌱 Adubação",fornecedoresAdub],["ins","💊 Insumos",fornecedoresIns],["sem","🌾 Sementes",sementesFornecedores]];
         return (
           <div style={{padding:"16px"}}>
-            <div style={{fontSize:20,fontWeight:800,color:"#1a3a1a",marginBottom:4}}>👥 Cadastro de Fornecedores</div>
-            <div style={{fontSize:12,color:"#667",marginBottom:16}}>Gerencie os fornecedores de cada cotação. Cada um tem um token único para acessar sem precisar digitar o nome exato.</div>
+            <div style={{fontSize:20,fontWeight:800,color:"var(--t-fg-1a3a1a, #1a3a1a)",marginBottom:4}}>👥 Cadastro de Fornecedores</div>
+            <div style={{fontSize:12,color:"var(--t-fg-666677, #667)",marginBottom:16}}>Gerencie os fornecedores de cada cotação. Cada um tem um token único para acessar sem precisar digitar o nome exato.</div>
             <div style={{display:"flex",gap:8,marginBottom:12,flexWrap:"wrap"}}>
               {TABS.map(([id,label])=>(
-                <button key={id} onClick={()=>setFornecedoresTab(id)} style={{padding:"7px 16px",background:fornecedoresTab===id?"#1565C0":"#fff",border:`1px solid ${fornecedoresTab===id?"#1565C0":"#ddd"}`,borderRadius:20,color:fornecedoresTab===id?"#fff":"#555",fontSize:12,cursor:"pointer",fontWeight:fornecedoresTab===id?700:400}}>{label}</button>
+                <button key={id} onClick={()=>setFornecedoresTab(id)} style={{padding:"7px 16px",background:fornecedoresTab===id?"#1565C0":"var(--t-bg-ffffff, #fff)",border:`1px solid ${fornecedoresTab===id?"#1565C0":"var(--t-bd-dddddd, #ddd)"}`,borderRadius:20,color:fornecedoresTab===id?"#fff":"var(--t-fg-555555, #555)",fontSize:12,cursor:"pointer",fontWeight:fornecedoresTab===id?700:400}}>{label}</button>
               ))}
             </div>
             <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:16}}>
-              <span style={{fontSize:11,color:"#888",fontWeight:600}}>Convite de WhatsApp aponta pra cotação de:</span>
+              <span style={{fontSize:11,color:"var(--t-fg-888888, #888)",fontWeight:600}}>Convite de WhatsApp aponta pra cotação de:</span>
               {[["verao","☀️ Verão"],["inv","❄️ Inverno"]].map(([id,label])=>(
-                <button key={id} onClick={()=>setFornecedoresSafra(id)} style={{padding:"4px 12px",background:fornecedoresSafra===id?"#1565C0":"#eee",color:fornecedoresSafra===id?"#fff":"#666",border:"none",borderRadius:14,fontSize:11,fontWeight:700,cursor:"pointer"}}>{label}</button>
+                <button key={id} onClick={()=>setFornecedoresSafra(id)} style={{padding:"4px 12px",background:fornecedoresSafra===id?"#1565C0":"var(--t-bg-eeeeee, #eee)",color:fornecedoresSafra===id?"#fff":"var(--t-fg-666666, #666)",border:"none",borderRadius:14,fontSize:11,fontWeight:700,cursor:"pointer"}}>{label}</button>
               ))}
             </div>
             {TABS.filter(([id])=>id===fornecedoresTab).map(([tipo,label,list])=>(
               <div key={tipo} style={{display:"grid",gap:10}}>
                 {list.map((f,fi)=>(
-                  <div key={fi} style={{background:"#fff",borderRadius:10,padding:"14px 16px",boxShadow:"0 1px 4px rgba(0,0,0,0.08)",display:"flex",alignItems:"center",gap:12,flexWrap:"wrap"}}>
+                  <div key={fi} style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,padding:"14px 16px",boxShadow:"0 1px 4px rgba(0,0,0,0.08)",display:"flex",alignItems:"center",gap:12,flexWrap:"wrap"}}>
                     <div style={{flex:2,minWidth:130}}>
-                      <div style={{fontSize:10,color:"#888",marginBottom:3}}>NOME</div>
+                      <div style={{fontSize:10,color:"var(--t-fg-888888, #888)",marginBottom:3}}>NOME</div>
                       <input value={f.nome} onChange={e=>updateFornecedor(tipo,f.nome,"nome",e.target.value)}
-                        style={{width:"100%",padding:"6px 8px",border:"1px solid #ddd",borderRadius:5,fontSize:13,fontWeight:600,outline:"none",boxSizing:"border-box"}}/>
+                        style={{width:"100%",padding:"6px 8px",border:"1px solid var(--t-bd-dddddd, #ddd)",borderRadius:5,fontSize:13,fontWeight:600,outline:"none",boxSizing:"border-box"}}/>
                     </div>
                     <div style={{flex:2,minWidth:130}}>
-                      <div style={{fontSize:10,color:"#888",marginBottom:3}}>TELEFONE (WhatsApp)</div>
+                      <div style={{fontSize:10,color:"var(--t-fg-888888, #888)",marginBottom:3}}>TELEFONE (WhatsApp)</div>
                       <input value={f.telefone} onChange={e=>updateFornecedor(tipo,f.nome,"telefone",e.target.value)} placeholder="(xx) xxxxx-xxxx"
-                        style={{width:"100%",padding:"6px 8px",border:"1px solid #ddd",borderRadius:5,fontSize:12,outline:"none",boxSizing:"border-box"}}/>
+                        style={{width:"100%",padding:"6px 8px",border:"1px solid var(--t-bd-dddddd, #ddd)",borderRadius:5,fontSize:12,outline:"none",boxSizing:"border-box"}}/>
                     </div>
                     <div style={{minWidth:110}}>
-                      <div style={{fontSize:10,color:"#888",marginBottom:3}}>TOKEN</div>
+                      <div style={{fontSize:10,color:"var(--t-fg-888888, #888)",marginBottom:3}}>TOKEN</div>
                       <div style={{display:"flex",gap:4}}>
-                        <div style={{width:80,padding:"6px 8px",border:"1px solid #ddd",borderRadius:5,fontSize:12,fontFamily:"monospace",background:"#f9f9f9"}}>{f.token}</div>
+                        <div style={{width:80,padding:"6px 8px",border:"1px solid var(--t-bd-dddddd, #ddd)",borderRadius:5,fontSize:12,fontFamily:"monospace",background:"var(--t-bg-f9f9f9, #f9f9f9)"}}>{f.token}</div>
                         <button onClick={()=>regenToken(tipo,f.nome)} title="Novo token"
-                          style={{padding:"6px 8px",background:"#f0f0f0",border:"none",borderRadius:5,cursor:"pointer",fontSize:12}}>🔄</button>
+                          style={{padding:"6px 8px",background:"var(--t-bg-f0f0f0, #f0f0f0)",border:"none",borderRadius:5,cursor:"pointer",fontSize:12}}>🔄</button>
                       </div>
                     </div>
                     <div style={{display:"flex",gap:8,alignItems:"flex-end"}}>
@@ -11593,12 +11659,12 @@ function App() {
                         </a>
                       )}
                       <button onClick={()=>removeFornecedor(tipo,f.nome)}
-                        style={{padding:"8px 10px",background:"#ffebee",border:"none",borderRadius:6,color:"#c62828",fontSize:12,cursor:"pointer",marginTop:16}}>✕</button>
+                        style={{padding:"8px 10px",background:"var(--t-bg-ffebee, #ffebee)",border:"none",borderRadius:6,color:"var(--t-fg-c62828, #c62828)",fontSize:12,cursor:"pointer",marginTop:16}}>✕</button>
                     </div>
                   </div>
                 ))}
                 <button onClick={()=>addFornecedor(tipo,`Novo Fornecedor ${list.length+1}`)}
-                  style={{padding:"10px",background:"none",border:"2px dashed #ddd",borderRadius:10,color:"#aaa",fontSize:13,cursor:"pointer"}}>
+                  style={{padding:"10px",background:"none",border:"2px dashed var(--t-bd-dddddd, #ddd)",borderRadius:10,color:"var(--t-fg-aaaaaa, #aaa)",fontSize:13,cursor:"pointer"}}>
                   + Adicionar Fornecedor
                 </button>
               </div>
@@ -11612,40 +11678,40 @@ function App() {
       ══════════════════════════════════════════════════════ */}
       {appView==="safras" && (
         <div style={{padding:"20px 16px"}}>
-          <div style={{background:"#fff",borderRadius:12,padding:"20px",boxShadow:"0 2px 8px rgba(0,0,0,0.08)",marginBottom:20}}>
-            <div style={{fontSize:18,fontWeight:800,color:"#1a3a1a",marginBottom:4}}>Safra Ativa</div>
+          <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:12,padding:"20px",boxShadow:"0 2px 8px rgba(0,0,0,0.08)",marginBottom:20}}>
+            <div style={{fontSize:18,fontWeight:800,color:"var(--t-fg-1a3a1a, #1a3a1a)",marginBottom:4}}>Safra Ativa</div>
             {editingSafraNome ? (
               <input autoFocus defaultValue={safraAtiva}
                 onBlur={e=>{renomearSafraAtiva(e.target.value);setEditingSafraNome(false);}}
                 onKeyDown={e=>{if(e.key==="Enter")e.target.blur();if(e.key==="Escape")setEditingSafraNome(false);}}
-                style={{fontSize:28,fontWeight:800,color:"#2e7d32",marginBottom:16,border:"2px solid #2e7d32",borderRadius:8,padding:"4px 8px",width:"100%",boxSizing:"border-box",outline:"none"}}/>
+                style={{fontSize:28,fontWeight:800,color:"var(--t-fg-2e7d32, #2e7d32)",marginBottom:16,border:"2px solid #2e7d32",borderRadius:8,padding:"4px 8px",width:"100%",boxSizing:"border-box",outline:"none"}}/>
             ) : (
-              <div onClick={()=>setEditingSafraNome(true)} style={{fontSize:28,fontWeight:800,color:"#2e7d32",marginBottom:16,cursor:"pointer"}} title="Clique para corrigir o nome">
-                {safraAtiva} <span style={{fontSize:14,color:"#999"}}>✏</span>
+              <div onClick={()=>setEditingSafraNome(true)} style={{fontSize:28,fontWeight:800,color:"var(--t-fg-2e7d32, #2e7d32)",marginBottom:16,cursor:"pointer"}} title="Clique para corrigir o nome">
+                {safraAtiva} <span style={{fontSize:14,color:"var(--t-fg-999999, #999)"}}>✏</span>
               </div>
             )}
             <div style={{display:"flex",gap:12,flexWrap:"wrap"}}>
-              <button onClick={()=>setShowSafrasModal(true)} style={{padding:"12px 24px",background:"linear-gradient(135deg,#2e7d32,#1b5e20)",border:"none",borderRadius:8,color:"#fff",fontSize:14,fontWeight:700,cursor:"pointer"}}>
+              <button onClick={()=>setShowSafrasModal(true)} style={{padding:"12px 24px",background:"linear-gradient(135deg,#2e7d32,var(--t-bg-1b5e20, #1b5e20))",border:"none",borderRadius:8,color:"#fff",fontSize:14,fontWeight:700,cursor:"pointer"}}>
                 🌱 Abrir Nova Safra
               </button>
             </div>
           </div>
 
-          <div style={{fontSize:16,fontWeight:700,color:"#333",marginBottom:12}}>🗂️ SAFRAS — Arquivadas ({safrasArquivadas.length})</div>
-          {safrasArquivadas.length===0 && <div style={{color:"#999",fontSize:13}}>Nenhuma safra arquivada ainda.</div>}
+          <div style={{fontSize:16,fontWeight:700,color:"var(--t-fg-333333, #333)",marginBottom:12}}>🗂️ SAFRAS — Arquivadas ({safrasArquivadas.length})</div>
+          {safrasArquivadas.length===0 && <div style={{color:"var(--t-fg-999999, #999)",fontSize:13}}>Nenhuma safra arquivada ainda.</div>}
           {safrasArquivadas.map((s,i)=>(
             <div key={i} onClick={()=>{setViewingSafraIdx(i);setSafraDetailTab("prog_verao");}}
-              style={{background:"#fff",borderRadius:10,padding:"16px 20px",boxShadow:"0 1px 4px rgba(0,0,0,0.08)",marginBottom:10,cursor:"pointer"}}>
+              style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,padding:"16px 20px",boxShadow:"0 1px 4px rgba(0,0,0,0.08)",marginBottom:10,cursor:"pointer"}}>
               <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
                 <div>
-                  <div style={{fontSize:16,fontWeight:700,color:"#333"}}>📁 {s.nome}</div>
-                  <div style={{fontSize:12,color:"#888"}}>Arquivada em {s.dataArquivamento}</div>
+                  <div style={{fontSize:16,fontWeight:700,color:"var(--t-fg-333333, #333)"}}>📁 {s.nome}</div>
+                  <div style={{fontSize:12,color:"var(--t-fg-888888, #888)"}}>Arquivada em {s.dataArquivamento}</div>
                 </div>
                 <div style={{display:"flex",gap:8,alignItems:"center"}}>
-                  <span style={{fontSize:11,padding:"4px 10px",background:"#e8f5e9",color:"#2e7d32",borderRadius:12}}>
+                  <span style={{fontSize:11,padding:"4px 10px",background:"var(--t-bg-e8f5e9, #e8f5e9)",color:"var(--t-fg-2e7d32, #2e7d32)",borderRadius:12}}>
                     {Object.keys(s.dataVerao||{}).length} cult. verão / {Object.keys(s.dataInverno||{}).length} cult. inverno
                   </span>
-                  <span style={{fontSize:11,padding:"4px 10px",background:"#e3f2fd",color:"#1565C0",borderRadius:12}}>
+                  <span style={{fontSize:11,padding:"4px 10px",background:"var(--t-bg-e3f2fd, #e3f2fd)",color:"var(--t-fg-1565c0, #1565C0)",borderRadius:12}}>
                     {(s.planVerao||[]).length} lotes verão / {(s.planSafrinha||[]).length} lotes inverno
                   </span>
                   <button onClick={e=>{e.stopPropagation();if(window.confirm(`Apagar definitivamente a safra arquivada "${s.nome}"? Essa ação não pode ser desfeita.`))setSafrasArquivadas(prev=>prev.filter((_,pi)=>pi!==i));}}
@@ -11662,7 +11728,7 @@ function App() {
       ══════════════════════════════════════════════════════ */}
       {appView==="backup" && (
         <div style={{padding:"20px 16px"}}>
-          <div style={{fontSize:20,fontWeight:800,color:"#1a3a1a",marginBottom:16}}>💾 Backup dos Dados</div>
+          <div style={{fontSize:20,fontWeight:800,color:"var(--t-fg-1a3a1a, #1a3a1a)",marginBottom:16}}>💾 Backup dos Dados</div>
 
           {/* Estado das três camadas de proteção, em uma olhada */}
           {(()=>{
@@ -11670,8 +11736,8 @@ function App() {
             const ultimaCopia = loadLS(KEY_ULTIMA_COPIA_FB, null);
             const atrasado = diasDown > DIAS_LEMBRETE_DOWNLOAD;
             return (
-              <div style={{background:atrasado?"#fff3e0":"#fff",border:atrasado?"1px solid #ffb74d":"none",borderRadius:12,padding:"14px 18px",boxShadow:"0 2px 8px rgba(0,0,0,0.08)",marginBottom:14,fontSize:13,color:"#444"}}>
-                <div style={{fontWeight:700,marginBottom:8,color:atrasado?"#e65100":"#333"}}>
+              <div style={{background:atrasado?"var(--t-bg-fff3e0, #fff3e0)":"var(--t-bg-ffffff, #fff)",border:atrasado?"1px solid #ffb74d":"none",borderRadius:12,padding:"14px 18px",boxShadow:"0 2px 8px rgba(0,0,0,0.08)",marginBottom:14,fontSize:13,color:"var(--t-fg-444444, #444)"}}>
+                <div style={{fontWeight:700,marginBottom:8,color:atrasado?"var(--t-fg-e65100, #e65100)":"var(--t-fg-333333, #333)"}}>
                   {atrasado ? "⚠ Faz tempo que você não guarda uma cópia fora do app" : "🛡️ Proteção dos seus dados"}
                 </div>
                 <div style={{marginBottom:4}}>📥 <b>Arquivo baixado:</b> {ultimoDownloadBackup
@@ -11684,9 +11750,9 @@ function App() {
           })()}
 
           {/* Recuperar compras que sumiram — só acrescenta, nunca troca a lista inteira */}
-          <div data-recuperar-compras="1" style={{background:"#fff",borderRadius:12,padding:"20px",boxShadow:"0 2px 8px rgba(0,0,0,0.08)",marginBottom:14,border:"1px solid #c5cae9"}}>
+          <div data-recuperar-compras="1" style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:12,padding:"20px",boxShadow:"0 2px 8px rgba(0,0,0,0.08)",marginBottom:14,border:"1px solid var(--t-bd-c5cae9, #c5cae9)"}}>
             <div style={{fontSize:14,fontWeight:700,marginBottom:8}}>🔎 Recuperar compras que sumiram</div>
-            <div style={{fontSize:12,color:"#666",marginBottom:10,lineHeight:1.5}}>
+            <div style={{fontSize:12,color:"var(--t-fg-666666, #666)",marginBottom:10,lineHeight:1.5}}>
               Compara a lista de compras de agora com os pontos de retorno deste aparelho e com as cópias automáticas do servidor,
               e mostra só as compras que existiam lá e não existem mais aqui. <b>Recuperar só acrescenta</b> — nada do que está
               na lista hoje é apagado ou alterado.
@@ -11702,7 +11768,7 @@ function App() {
               });
               const linhas = Object.entries(grupos).sort((a,b)=>a[0].localeCompare(b[0]));
               return (
-                <div style={{fontSize:11,color:"#555",background:"#f5f5f5",borderRadius:6,padding:"8px 10px",marginBottom:10}}>
+                <div style={{fontSize:11,color:"var(--t-fg-555555, #555)",background:"var(--t-bg-f5f5f5, #f5f5f5)",borderRadius:6,padding:"8px 10px",marginBottom:10}}>
                   <b>Hoje a lista tem {comprasRecords.length} compra(s):</b>
                   {linhas.length===0 ? " nenhuma." : linhas.map(([k,g])=>(
                     <div key={k}>{k}: {g.n} · {fmt(g.total)}</div>
@@ -11714,14 +11780,14 @@ function App() {
               <div style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center"}}>
                 <button onClick={procurarComprasSumidas}
                   style={{padding:"8px 16px",background:"#3949ab",border:"none",borderRadius:6,color:"#fff",fontSize:12,fontWeight:700,cursor:"pointer"}}>🔎 Procurar compras sumidas</button>
-                <label style={{padding:"7px 14px",background:"#e8eaf6",borderRadius:6,color:"#3949ab",fontSize:12,fontWeight:700,cursor:"pointer"}}>
+                <label style={{padding:"7px 14px",background:"var(--t-bg-e8eaf6, #e8eaf6)",borderRadius:6,color:"var(--t-fg-3949ab, #3949ab)",fontSize:12,fontWeight:700,cursor:"pointer"}}>
                   📂 Usar também um arquivo de backup baixado
                   <input type="file" accept=".json,application/json" onChange={lerBackupPraRecuperar} style={{display:"none"}}/>
                 </label>
-                {arquivosRecuperacao.length>0 && <span style={{fontSize:11,color:"#3949ab"}}>{arquivosRecuperacao.length} arquivo(s) carregado(s)</span>}
+                {arquivosRecuperacao.length>0 && <span style={{fontSize:11,color:"var(--t-fg-3949ab, #3949ab)"}}>{arquivosRecuperacao.length} arquivo(s) carregado(s)</span>}
               </div>
             )}
-            {recuperacao && recuperacao.carregando && <div style={{fontSize:12,color:"#3949ab"}}>Procurando nas cópias…</div>}
+            {recuperacao && recuperacao.carregando && <div style={{fontSize:12,color:"var(--t-fg-3949ab, #3949ab)"}}>Procurando nas cópias…</div>}
             {recuperacao && !recuperacao.carregando && (()=>{
               const { itens, marcados } = recuperacao;
               const alternar = chaves => setRecuperacao(r => {
@@ -11738,27 +11804,27 @@ function App() {
               const nMarcados = itens.filter(i=>marcados.has(i.chave)).length;
               return (
                 <div>
-                  <div style={{fontSize:11,color:"#888",marginBottom:8}}>
+                  <div style={{fontSize:11,color:"var(--t-fg-888888, #888)",marginBottom:8}}>
                     Fontes lidas: {recuperacao.fontesLocais} ponto(s) de retorno deste aparelho · {recuperacao.fontesServidor} cópia(s) do servidor
-                    {recuperacao.erroServidor && <div style={{color:"#c62828"}}>{recuperacao.erroServidor}</div>}
+                    {recuperacao.erroServidor && <div style={{color:"var(--t-fg-c62828, #c62828)"}}>{recuperacao.erroServidor}</div>}
                   </div>
                   {itens.length===0 ? (
-                    <div style={{fontSize:12,color:"#2e7d32",fontWeight:600,marginBottom:8}}>Nenhuma compra sumida encontrada nessas cópias.</div>
+                    <div style={{fontSize:12,color:"var(--t-fg-2e7d32, #2e7d32)",fontWeight:600,marginBottom:8}}>Nenhuma compra sumida encontrada nessas cópias.</div>
                   ) : Object.entries(grupos).sort((a,b)=>a[0].localeCompare(b[0])).map(([k, lista]) => {
                     const chaves = lista.map(i=>i.chave);
                     const tudo = chaves.every(c=>marcados.has(c));
                     return (
-                      <div key={k} style={{border:"1px solid #e0e0e0",borderRadius:8,marginBottom:8,overflow:"hidden"}}>
-                        <label style={{display:"flex",alignItems:"center",gap:8,padding:"7px 10px",background:"#e8eaf6",fontSize:12,fontWeight:700,color:"#283593",cursor:"pointer"}}>
+                      <div key={k} style={{border:"1px solid var(--t-bd-e0e0e0, #e0e0e0)",borderRadius:8,marginBottom:8,overflow:"hidden"}}>
+                        <label style={{display:"flex",alignItems:"center",gap:8,padding:"7px 10px",background:"var(--t-bg-e8eaf6, #e8eaf6)",fontSize:12,fontWeight:700,color:"var(--t-fg-283593, #283593)",cursor:"pointer"}}>
                           <input type="checkbox" checked={tudo} onChange={()=>alternar(chaves)}/>
                           {k} — {lista.length} compra(s) · {fmt(lista.reduce((s,i)=>s+(i.rec.valorTotal||0),0))}
                         </label>
                         {lista.map(i=>(
-                          <label key={i.chave} style={{display:"flex",alignItems:"flex-start",gap:8,padding:"5px 10px",fontSize:11,borderTop:"1px solid #f0f0f0",cursor:"pointer"}}>
+                          <label key={i.chave} style={{display:"flex",alignItems:"flex-start",gap:8,padding:"5px 10px",fontSize:11,borderTop:"1px solid var(--t-bd-f0f0f0, #f0f0f0)",cursor:"pointer"}}>
                             <input type="checkbox" checked={marcados.has(i.chave)} onChange={()=>alternar([i.chave])} style={{marginTop:2}}/>
                             <span style={{flex:1}}>
                               <b>{i.rec.produto}</b> — {fmtQtd(i.rec.quantidade||0)} {i.rec.unidade} · {fmt(i.rec.valorTotal||0)}{i.rec.fornecedor?` · ${i.rec.fornecedor}`:""}
-                              <span style={{display:"block",color:"#999",fontSize:10}}>encontrada em: {i.fonte}</span>
+                              <span style={{display:"block",color:"var(--t-fg-999999, #999)",fontSize:10}}>encontrada em: {i.fonte}</span>
                             </span>
                           </label>
                         ))}
@@ -11771,7 +11837,7 @@ function App() {
                         style={{padding:"8px 16px",background:"#2e7d32",border:"none",borderRadius:6,color:"#fff",fontSize:12,fontWeight:700,cursor:nMarcados?"pointer":"default",opacity:nMarcados?1:0.5}}>✓ Recuperar {nMarcados} compra(s)</button>
                     )}
                     <button onClick={()=>setRecuperacao(null)}
-                      style={{padding:"8px 14px",background:"#eee",border:"none",borderRadius:6,fontSize:12,cursor:"pointer"}}>Fechar</button>
+                      style={{padding:"8px 14px",background:"var(--t-bg-eeeeee, #eee)",border:"none",borderRadius:6,fontSize:12,cursor:"pointer"}}>Fechar</button>
                   </div>
                 </div>
               );
@@ -11779,47 +11845,47 @@ function App() {
           </div>
 
           {/* Desfazer uma operação em massa */}
-          <div style={{background:"#fff",borderRadius:12,padding:"20px",boxShadow:"0 2px 8px rgba(0,0,0,0.08)",marginBottom:14}}>
+          <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:12,padding:"20px",boxShadow:"0 2px 8px rgba(0,0,0,0.08)",marginBottom:14}}>
             <div style={{fontSize:14,fontWeight:700,marginBottom:8}}>↩️ Desfazer operação em massa</div>
-            <div style={{fontSize:12,color:"#666",marginBottom:12}}>
+            <div style={{fontSize:12,color:"var(--t-fg-666666, #666)",marginBottom:12}}>
               Antes de cada operação que apaga ou sobrescreve vários registros de uma vez — limpar categoria, importar substituindo,
               limpar ingredientes ativos, atualizar custo, limpar cotação, remover cultura — o app guarda como estava.
               Restaurar traz de volta só o que aquela operação mexeu. Guarda os últimos {MAX_SNAPSHOTS}.
             </div>
             {snapshots.length===0
-              ? <div style={{fontSize:12,color:"#999"}}>Nenhuma operação em massa feita ainda.</div>
+              ? <div style={{fontSize:12,color:"var(--t-fg-999999, #999)"}}>Nenhuma operação em massa feita ainda.</div>
               : (
                 <div style={{display:"flex",flexDirection:"column",gap:8}}>
                   {snapshots.map(s=>(
-                    <div key={s.id} style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,padding:"9px 12px",background:"#fafafa",borderRadius:8,flexWrap:"wrap"}}>
+                    <div key={s.id} style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,padding:"9px 12px",background:"var(--t-bg-fafafa, #fafafa)",borderRadius:8,flexWrap:"wrap"}}>
                       <div style={{minWidth:0}}>
-                        <div style={{fontSize:13,fontWeight:600,color:"#333"}}>{s.descricao}</div>
-                        <div style={{fontSize:11,color:"#999"}}>{new Date(s.quando).toLocaleString("pt-BR")}</div>
+                        <div style={{fontSize:13,fontWeight:600,color:"var(--t-fg-333333, #333)"}}>{s.descricao}</div>
+                        <div style={{fontSize:11,color:"var(--t-fg-999999, #999)"}}>{new Date(s.quando).toLocaleString("pt-BR")}</div>
                       </div>
                       <button onClick={()=>restaurarSnapshot(s.id)}
-                        style={{padding:"6px 14px",background:"#e8eaf6",border:"none",borderRadius:6,color:"#3949ab",fontSize:12,fontWeight:700,cursor:"pointer"}}>↩ Restaurar</button>
+                        style={{padding:"6px 14px",background:"var(--t-bg-e8eaf6, #e8eaf6)",border:"none",borderRadius:6,color:"var(--t-fg-3949ab, #3949ab)",fontSize:12,fontWeight:700,cursor:"pointer"}}>↩ Restaurar</button>
                     </div>
                   ))}
                   <button onClick={()=>{ if(window.confirm("Descartar os pontos de retorno guardados?")) setSnapshots([]); }}
-                    style={{alignSelf:"flex-start",marginTop:4,padding:"5px 12px",background:"none",border:"1px solid #ddd",borderRadius:6,color:"#888",fontSize:11,cursor:"pointer"}}>Descartar todos</button>
+                    style={{alignSelf:"flex-start",marginTop:4,padding:"5px 12px",background:"none",border:"1px solid var(--t-bd-dddddd, #ddd)",borderRadius:6,color:"var(--t-fg-888888, #888)",fontSize:11,cursor:"pointer"}}>Descartar todos</button>
                 </div>
               )}
           </div>
-          <div style={{background:"#fff",borderRadius:12,padding:"20px",boxShadow:"0 2px 8px rgba(0,0,0,0.08)",marginBottom:14}}>
+          <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:12,padding:"20px",boxShadow:"0 2px 8px rgba(0,0,0,0.08)",marginBottom:14}}>
             <div style={{fontSize:14,fontWeight:700,marginBottom:8}}>📤 Exportar Backup</div>
-            <div style={{fontSize:12,color:"#666",marginBottom:14}}>Salva todos os dados do app (programação, cotações, colheita, vendas, compras, planejamento, safras) em um arquivo JSON. Guarde no Google Drive, OneDrive ou onde preferir.</div>
-            <button onClick={exportarBackup} style={{padding:"12px 24px",background:"linear-gradient(135deg,#2e7d32,#1b5e20)",border:"none",borderRadius:8,color:"#fff",fontSize:14,fontWeight:700,cursor:"pointer"}}>
+            <div style={{fontSize:12,color:"var(--t-fg-666666, #666)",marginBottom:14}}>Salva todos os dados do app (programação, cotações, colheita, vendas, compras, planejamento, safras) em um arquivo JSON. Guarde no Google Drive, OneDrive ou onde preferir.</div>
+            <button onClick={exportarBackup} style={{padding:"12px 24px",background:"linear-gradient(135deg,#2e7d32,var(--t-bg-1b5e20, #1b5e20))",border:"none",borderRadius:8,color:"#fff",fontSize:14,fontWeight:700,cursor:"pointer"}}>
               💾 Baixar Backup
             </button>
           </div>
-          <div style={{background:"#fff",borderRadius:12,padding:"20px",boxShadow:"0 2px 8px rgba(0,0,0,0.08)"}}>
+          <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:12,padding:"20px",boxShadow:"0 2px 8px rgba(0,0,0,0.08)"}}>
             <div style={{fontSize:14,fontWeight:700,marginBottom:8}}>📥 Importar Backup</div>
             <div style={{fontSize:12,color:"#e57373",marginBottom:14}}>⚠ Atenção: substituirá todos os dados atuais deste aparelho (e, se o Firebase estiver conectado, também os dados de cotação na nuvem).</div>
             <label style={{padding:"12px 24px",background:"#1565C0",border:"none",borderRadius:8,color:"#fff",fontSize:14,fontWeight:700,cursor:"pointer",display:"inline-block"}}>
               📂 Selecionar Arquivo
               <input type="file" accept=".json" onChange={importarBackup} style={{display:"none"}}/>
             </label>
-            {backupMsg && <div style={{marginTop:12,fontSize:12,color:backupMsg.ok?"#2e7d32":"#c62828",fontWeight:700}}>{backupMsg.texto}</div>}
+            {backupMsg && <div style={{marginTop:12,fontSize:12,color:backupMsg.ok?"var(--t-fg-2e7d32, #2e7d32)":"var(--t-fg-c62828, #c62828)",fontWeight:700}}>{backupMsg.texto}</div>}
           </div>
         </div>
       )}
@@ -11831,17 +11897,17 @@ function App() {
         const nome = novaSafraNome, setNome = setNovaSafraNome;
         return (
           <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.5)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:1000}}>
-            <div style={{background:"#fff",borderRadius:14,padding:"32px",width:400,boxShadow:"0 24px 80px rgba(0,0,0,0.3)"}}>
-              <div style={{fontSize:20,fontWeight:800,color:"#1a3a1a",marginBottom:6}}>Abrir Nova Safra</div>
-              <div style={{fontSize:13,color:"#666",marginBottom:20}}>A safra atual <strong>{safraAtiva}</strong> será arquivada. A estrutura de produtos será copiada como base.</div>
+            <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:14,padding:"32px",width:400,boxShadow:"0 24px 80px rgba(0,0,0,0.3)"}}>
+              <div style={{fontSize:20,fontWeight:800,color:"var(--t-fg-1a3a1a, #1a3a1a)",marginBottom:6}}>Abrir Nova Safra</div>
+              <div style={{fontSize:13,color:"var(--t-fg-666666, #666)",marginBottom:20}}>A safra atual <strong>{safraAtiva}</strong> será arquivada. A estrutura de produtos será copiada como base.</div>
               <input value={nome} onChange={e=>setNome(e.target.value)} placeholder="Ex: Verão 26/27"
-                style={{width:"100%",padding:"12px 14px",border:"2px solid #e0e0e0",borderRadius:8,fontSize:14,outline:"none",boxSizing:"border-box",marginBottom:16}}/>
+                style={{width:"100%",padding:"12px 14px",border:"2px solid var(--t-bd-e0e0e0, #e0e0e0)",borderRadius:8,fontSize:14,outline:"none",boxSizing:"border-box",marginBottom:16}}/>
               <div style={{display:"flex",gap:10}}>
                 <button onClick={()=>{if(nome.trim()){novaSafra(nome.trim());setNovaSafraNome("");}}} disabled={!nome.trim()}
-                  style={{flex:1,padding:"12px",background:nome.trim()?"linear-gradient(135deg,#2e7d32,#1b5e20)":"#ccc",border:"none",borderRadius:8,color:"#fff",fontSize:14,fontWeight:700,cursor:nome.trim()?"pointer":"not-allowed"}}>
+                  style={{flex:1,padding:"12px",background:nome.trim()?"linear-gradient(135deg,#2e7d32,var(--t-bg-1b5e20, #1b5e20))":"var(--t-bg-cccccc, #ccc)",border:"none",borderRadius:8,color:"#fff",fontSize:14,fontWeight:700,cursor:nome.trim()?"pointer":"not-allowed"}}>
                   Arquivar e Abrir Nova
                 </button>
-                <button onClick={()=>{setShowSafrasModal(false);setNovaSafraNome("");}} style={{padding:"12px 20px",background:"#f5f5f5",border:"none",borderRadius:8,fontSize:14,cursor:"pointer"}}>Cancelar</button>
+                <button onClick={()=>{setShowSafrasModal(false);setNovaSafraNome("");}} style={{padding:"12px 20px",background:"var(--t-bg-f5f5f5, #f5f5f5)",border:"none",borderRadius:8,fontSize:14,cursor:"pointer"}}>Cancelar</button>
               </div>
             </div>
           </div>
@@ -11867,32 +11933,32 @@ function App() {
         const TABS = [["prog_verao","🌱 Programação Verão"],["prog_inv","🌾 Programação Inverno"],["plan_verao","🗺️ Planejamento Verão"],["plan_inv","🗺️ Planejamento Inverno"],["compras","🛒 Compras"],["vendas","💰 Vendas"]];
         return (
           <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.5)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:1000,padding:20}}>
-            <div style={{background:"#fff",borderRadius:14,padding:"24px",width:"min(1000px,95vw)",maxHeight:"90vh",overflowY:"auto",boxShadow:"0 24px 80px rgba(0,0,0,0.3)"}}>
+            <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:14,padding:"24px",width:"min(1000px,95vw)",maxHeight:"90vh",overflowY:"auto",boxShadow:"0 24px 80px rgba(0,0,0,0.3)"}}>
               <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:6}}>
                 <div>
-                  <div style={{fontSize:20,fontWeight:800,color:"#1a3a1a"}}>📁 {s.nome}</div>
-                  <div style={{fontSize:12,color:"#888"}}>Arquivada em {s.dataArquivamento} — somente leitura</div>
+                  <div style={{fontSize:20,fontWeight:800,color:"var(--t-fg-1a3a1a, #1a3a1a)"}}>📁 {s.nome}</div>
+                  <div style={{fontSize:12,color:"var(--t-fg-888888, #888)"}}>Arquivada em {s.dataArquivamento} — somente leitura</div>
                 </div>
-                <button onClick={()=>setViewingSafraIdx(null)} style={{padding:"8px 14px",background:"#f5f5f5",border:"none",borderRadius:8,fontSize:13,cursor:"pointer"}}>Fechar ✕</button>
+                <button onClick={()=>setViewingSafraIdx(null)} style={{padding:"8px 14px",background:"var(--t-bg-f5f5f5, #f5f5f5)",border:"none",borderRadius:8,fontSize:13,cursor:"pointer"}}>Fechar ✕</button>
               </div>
-              <div style={{display:"flex",gap:4,flexWrap:"wrap",margin:"14px 0",borderBottom:"1px solid #eee",paddingBottom:10}}>
+              <div style={{display:"flex",gap:4,flexWrap:"wrap",margin:"14px 0",borderBottom:"1px solid var(--t-bd-eeeeee, #eee)",paddingBottom:10}}>
                 {TABS.map(([t,l])=>(
-                  <button key={t} onClick={()=>setSafraDetailTab(t)} style={{padding:"7px 14px",background:safraDetailTab===t?"#2e7d32":"#f5f5f5",border:"none",borderRadius:6,color:safraDetailTab===t?"#fff":"#555",fontSize:12,fontWeight:600,cursor:"pointer"}}>{l}</button>
+                  <button key={t} onClick={()=>setSafraDetailTab(t)} style={{padding:"7px 14px",background:safraDetailTab===t?"#2e7d32":"var(--t-bg-f5f5f5, #f5f5f5)",border:"none",borderRadius:6,color:safraDetailTab===t?"#fff":"var(--t-fg-555555, #555)",fontSize:12,fontWeight:600,cursor:"pointer"}}>{l}</button>
                 ))}
               </div>
 
               {isProg && (
-                Object.keys(progData).length===0 ? <div style={{color:"#999",fontSize:13,padding:20,textAlign:"center"}}>Nenhuma cultura registrada.</div> : (
+                Object.keys(progData).length===0 ? <div style={{color:"var(--t-fg-999999, #999)",fontSize:13,padding:20,textAlign:"center"}}>Nenhuma cultura registrada.</div> : (
                   <div style={{display:"flex",flexDirection:"column",gap:8}}>
                     {Object.entries(progData).map(([nome,c])=>{
                       const t = calcCultureTotals(c);
                       const key = safraDetailTab+"|"+nome;
                       const open = !!expandedArqCulturas[key];
                       return (
-                        <div key={nome} style={{border:"1px solid #eee",borderRadius:8,padding:"10px 14px",opacity:c.ativo?1:0.5}}>
+                        <div key={nome} style={{border:"1px solid var(--t-bd-eeeeee, #eee)",borderRadius:8,padding:"10px 14px",opacity:c.ativo?1:0.5}}>
                           <div onClick={()=>setExpandedArqCulturas(p=>({...p,[key]:!open}))} style={{display:"flex",justifyContent:"space-between",flexWrap:"wrap",gap:8,cursor:"pointer"}}>
-                            <div style={{fontWeight:700,fontSize:14,color:"#1a3a1a"}}>{open?"▼":"▶"} {nome} {!c.ativo && "(inativa)"}</div>
-                            <div style={{fontSize:12,color:"#666"}}>{fmtN(c.area)} ha · {(c.categories||[]).length} categorias · {fmt(t.total)}/ha</div>
+                            <div style={{fontWeight:700,fontSize:14,color:"var(--t-fg-1a3a1a, #1a3a1a)"}}>{open?"▼":"▶"} {nome} {!c.ativo && "(inativa)"}</div>
+                            <div style={{fontSize:12,color:"var(--t-fg-666666, #666)"}}>{fmtN(c.area)} ha · {(c.categories||[]).length} categorias · {fmt(t.total)}/ha</div>
                           </div>
                           {open && (
                             <div style={{marginTop:10,display:"flex",flexDirection:"column",gap:10}}>
@@ -11902,13 +11968,13 @@ function App() {
                                 const showIAarq = CAT_IA.has(cat.name);
                                 return (
                                   <div key={catIdx}>
-                                    <div style={{fontSize:11,fontWeight:700,color:"#555",marginBottom:4}}>{CAT_ICONS[cat.name]||"📦"} {cat.name}</div>
+                                    <div style={{fontSize:11,fontWeight:700,color:"var(--t-fg-555555, #555)",marginBottom:4}}>{CAT_ICONS[cat.name]||"📦"} {cat.name}</div>
                                     <div style={{overflowX:"auto"}}>
                                       <table style={{width:"100%",borderCollapse:"collapse",fontSize:11}}>
                                         <thead>
-                                          <tr style={{background:"#f5f5f5"}}>
+                                          <tr style={{background:"var(--t-bg-f5f5f5, #f5f5f5)"}}>
                                             {["Produto",...(showIAarq?["I.A."]:[]),"Dose",...(isTSarq?["Kg sem./ha"]:[]),"Área(ha)","Qtd","Fase","Ref.(R$)","Compra(R$)","Total","Revenda","Venc."].map(h=>(
-                                              <th key={h} style={{padding:"5px 7px",textAlign:["Produto","Fase","Revenda","Venc."].includes(h)?"left":"right",color:"#888",fontSize:9,textTransform:"uppercase",letterSpacing:1,whiteSpace:"nowrap"}}>{h}</th>
+                                              <th key={h} style={{padding:"5px 7px",textAlign:["Produto","Fase","Revenda","Venc."].includes(h)?"left":"right",color:"var(--t-fg-888888, #888)",fontSize:9,textTransform:"uppercase",letterSpacing:1,whiteSpace:"nowrap"}}>{h}</th>
                                             ))}
                                           </tr>
                                         </thead>
@@ -11917,19 +11983,19 @@ function App() {
                                             const qtd = isTSarq ? calcQtdTS(p,c) : isSementesArq ? (p.qtd||0) : (p.dose>0?p.dose*p.area:p.area);
                                             const preco = precoEfetivo(p);
                                             return (
-                                              <tr key={pi} style={{background:pi%2===0?"#fff":"#fafafa"}}>
+                                              <tr key={pi} style={{background:pi%2===0?"var(--t-bg-ffffff, #fff)":"var(--t-bg-fafafa, #fafafa)"}}>
                                                 <td style={{padding:"4px 7px",fontWeight:600}}>{p.produto}</td>
-                                                {showIAarq && <td style={{padding:"4px 7px",textAlign:"right",color:"#888"}}>{p.ingrediente_ativo||"—"}</td>}
+                                                {showIAarq && <td style={{padding:"4px 7px",textAlign:"right",color:"var(--t-fg-888888, #888)"}}>{p.ingrediente_ativo||"—"}</td>}
                                                 <td style={{padding:"4px 7px",textAlign:"right"}}>{fmtN(p.dose,3)}</td>
                                                 {isTSarq && <td style={{padding:"4px 7px",textAlign:"right"}}>{fmtN(p.kgHa||c.kgSemente||0,1)}</td>}
                                                 <td style={{padding:"4px 7px",textAlign:"right"}}>{fmtN(p.area,1)}</td>
-                                                <td style={{padding:"4px 7px",textAlign:"right",color:"#666"}}>{fmtN(qtd,1)}</td>
-                                                <td style={{padding:"4px 7px",color:"#888"}}>{p.fase}</td>
+                                                <td style={{padding:"4px 7px",textAlign:"right",color:"var(--t-fg-666666, #666)"}}>{fmtN(qtd,1)}</td>
+                                                <td style={{padding:"4px 7px",color:"var(--t-fg-888888, #888)"}}>{p.fase}</td>
                                                 <td style={{padding:"4px 7px",textAlign:"right"}}>{fmt(p.preco_unit)}</td>
                                                 <td style={{padding:"4px 7px",textAlign:"right"}}>{p.preco_compra>0?fmt(p.preco_compra):"—"}</td>
                                                 <td style={{padding:"4px 7px",textAlign:"right",fontWeight:700}}>{fmt(qtd*preco)}</td>
-                                                <td style={{padding:"4px 7px",color:"#888"}}>{p.revenda}</td>
-                                                <td style={{padding:"4px 7px",color:"#888",fontSize:10}}>{p.vencimento}</td>
+                                                <td style={{padding:"4px 7px",color:"var(--t-fg-888888, #888)"}}>{p.revenda}</td>
+                                                <td style={{padding:"4px 7px",color:"var(--t-fg-888888, #888)",fontSize:10}}>{p.vencimento}</td>
                                               </tr>
                                             );
                                           })}
@@ -11949,19 +12015,19 @@ function App() {
               )}
 
               {isPlan && (
-                planData.length===0 ? <div style={{color:"#999",fontSize:13,padding:20,textAlign:"center"}}>Nenhum lote registrado.</div> : (
+                planData.length===0 ? <div style={{color:"var(--t-fg-999999, #999)",fontSize:13,padding:20,textAlign:"center"}}>Nenhum lote registrado.</div> : (
                   <div style={{overflowX:"auto"}}>
                     <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
                       <thead>
-                        <tr style={{background:"#f5f5f5"}}>
+                        <tr style={{background:"var(--t-bg-f5f5f5, #f5f5f5)"}}>
                           {["Lote","Área (ha)","Cultura","Variedade","População","Data Plantio","Prev. Colheita","Obs"].map(h=>(
-                            <th key={h} style={{padding:"7px 9px",textAlign:"left",color:"#666",fontSize:10,textTransform:"uppercase",letterSpacing:1,whiteSpace:"nowrap"}}>{h}</th>
+                            <th key={h} style={{padding:"7px 9px",textAlign:"left",color:"var(--t-fg-666666, #666)",fontSize:10,textTransform:"uppercase",letterSpacing:1,whiteSpace:"nowrap"}}>{h}</th>
                           ))}
                         </tr>
                       </thead>
                       <tbody>
                         {planData.map((r,i)=>(
-                          <tr key={r.id||i} style={{background:i%2===0?"#fff":"#fafafa"}}>
+                          <tr key={r.id||i} style={{background:i%2===0?"var(--t-bg-ffffff, #fff)":"var(--t-bg-fafafa, #fafafa)"}}>
                             <td style={{padding:"6px 9px"}}>{r.lote}</td>
                             <td style={{padding:"6px 9px"}}>{fmtN(r.area)}</td>
                             <td style={{padding:"6px 9px"}}>{r.cultura}</td>
@@ -11969,7 +12035,7 @@ function App() {
                             <td style={{padding:"6px 9px"}}>{r.populacao}</td>
                             <td style={{padding:"6px 9px"}}>{r.dataPlantio}</td>
                             <td style={{padding:"6px 9px"}}>{r.previsaoColheita}</td>
-                            <td style={{padding:"6px 9px",color:"#888"}}>{r.obs}</td>
+                            <td style={{padding:"6px 9px",color:"var(--t-fg-888888, #888)"}}>{r.obs}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -11979,25 +12045,25 @@ function App() {
               )}
 
               {isCompras && (
-                comprasDaSafra.length===0 ? <div style={{color:"#999",fontSize:13,padding:20,textAlign:"center"}}>Nenhuma compra registrada nesta safra.</div> : (
+                comprasDaSafra.length===0 ? <div style={{color:"var(--t-fg-999999, #999)",fontSize:13,padding:20,textAlign:"center"}}>Nenhuma compra registrada nesta safra.</div> : (
                   <div style={{overflowX:"auto"}}>
                     <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
                       <thead>
-                        <tr style={{background:"#f5f5f5"}}>
+                        <tr style={{background:"var(--t-bg-f5f5f5, #f5f5f5)"}}>
                           {["Data","Categoria","Produto","Qtd.","Preço Unit.","Total","Fornecedor"].map(h=>(
-                            <th key={h} style={{padding:"7px 9px",textAlign:"left",color:"#666",fontSize:10,textTransform:"uppercase",letterSpacing:1,whiteSpace:"nowrap"}}>{h}</th>
+                            <th key={h} style={{padding:"7px 9px",textAlign:"left",color:"var(--t-fg-666666, #666)",fontSize:10,textTransform:"uppercase",letterSpacing:1,whiteSpace:"nowrap"}}>{h}</th>
                           ))}
                         </tr>
                       </thead>
                       <tbody>
                         {comprasDaSafra.map(r=>(
-                          <tr key={r.id} style={{background:"#fff"}}>
+                          <tr key={r.id} style={{background:"var(--t-bg-ffffff, #fff)"}}>
                             <td style={{padding:"6px 9px"}}>{r.data}</td>
                             <td style={{padding:"6px 9px"}}>{r.categoria}</td>
                             <td style={{padding:"6px 9px",fontWeight:600}}>{r.produto}</td>
                             <td style={{padding:"6px 9px"}}>{fmtQtd(r.quantidade)} {r.unidade}</td>
                             <td style={{padding:"6px 9px"}}>{fmt(r.precoUnitario)}</td>
-                            <td style={{padding:"6px 9px",fontWeight:700,color:"#00695c"}}>{fmt(r.valorTotal)}</td>
+                            <td style={{padding:"6px 9px",fontWeight:700,color:"var(--t-fg-00695c, #00695c)"}}>{fmt(r.valorTotal)}</td>
                             <td style={{padding:"6px 9px"}}>{r.fornecedor}</td>
                           </tr>
                         ))}
@@ -12008,23 +12074,23 @@ function App() {
               )}
 
               {isVendas && (
-                vendasDaSafra.length===0 ? <div style={{color:"#999",fontSize:13,padding:20,textAlign:"center"}}>Nenhuma venda registrada nesta safra.</div> : (
+                vendasDaSafra.length===0 ? <div style={{color:"var(--t-fg-999999, #999)",fontSize:13,padding:20,textAlign:"center"}}>Nenhuma venda registrada nesta safra.</div> : (
                   <div style={{overflowX:"auto"}}>
                     <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
                       <thead>
-                        <tr style={{background:"#f5f5f5"}}>
+                        <tr style={{background:"var(--t-bg-f5f5f5, #f5f5f5)"}}>
                           {["Cultura","Qtd.","Preço","Total","Comprador","Dt. Entrega","Dt. Pagamento"].map(h=>(
-                            <th key={h} style={{padding:"7px 9px",textAlign:"left",color:"#666",fontSize:10,textTransform:"uppercase",letterSpacing:1,whiteSpace:"nowrap"}}>{h}</th>
+                            <th key={h} style={{padding:"7px 9px",textAlign:"left",color:"var(--t-fg-666666, #666)",fontSize:10,textTransform:"uppercase",letterSpacing:1,whiteSpace:"nowrap"}}>{h}</th>
                           ))}
                         </tr>
                       </thead>
                       <tbody>
                         {vendasDaSafra.map(r=>(
-                          <tr key={r.id} style={{background:"#fff"}}>
+                          <tr key={r.id} style={{background:"var(--t-bg-ffffff, #fff)"}}>
                             <td style={{padding:"6px 9px",fontWeight:600}}>{r.cultura}</td>
                             <td style={{padding:"6px 9px"}}>{fmtQtd(r.qtd)} {r.unidade}</td>
                             <td style={{padding:"6px 9px"}}>{fmt(r.preco)}</td>
-                            <td style={{padding:"6px 9px",fontWeight:700,color:"#00695c"}}>{fmt((r.qtd||0)*(r.preco||0))}</td>
+                            <td style={{padding:"6px 9px",fontWeight:700,color:"var(--t-fg-00695c, #00695c)"}}>{fmt((r.qtd||0)*(r.preco||0))}</td>
                             <td style={{padding:"6px 9px"}}>{r.comprador}</td>
                             <td style={{padding:"6px 9px"}}>{r.dataEntrega}</td>
                             <td style={{padding:"6px 9px"}}>{r.dataPagamento}</td>
@@ -12051,30 +12117,30 @@ function App() {
         ].filter(o => o.c && typeof o.c === "object");
         return (
           <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.5)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:1000}}>
-            <div style={{background:"#fff",borderRadius:14,padding:"24px",width:440,maxWidth:"calc(100vw - 32px)",boxSizing:"border-box",boxShadow:"0 24px 80px rgba(0,0,0,0.3)"}}>
-              <div style={{fontSize:20,fontWeight:800,color:"#1a3a1a",marginBottom:6}}>📥 Importar para {activeCulture}</div>
-              <div style={{fontSize:13,color:"#666",marginBottom:14}}>Copie os produtos de outra cultura do app (Verão ou Inverno) ou de uma planilha. O que já existe aqui não é duplicado.</div>
+            <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:14,padding:"24px",width:440,maxWidth:"calc(100vw - 32px)",boxSizing:"border-box",boxShadow:"0 24px 80px rgba(0,0,0,0.3)"}}>
+              <div style={{fontSize:20,fontWeight:800,color:"var(--t-fg-1a3a1a, #1a3a1a)",marginBottom:6}}>📥 Importar para {activeCulture}</div>
+              <div style={{fontSize:13,color:"var(--t-fg-666666, #666)",marginBottom:14}}>Copie os produtos de outra cultura do app (Verão ou Inverno) ou de uma planilha. O que já existe aqui não é duplicado.</div>
               <button data-importar-planilha onClick={()=>{setShowImportModal(false);setShowImportProg(true);setImportProgPreview(null);setImportProgErro("");}}
-                style={{width:"100%",textAlign:"left",padding:"10px 14px",background:"#ede7f6",border:"1px solid #d1c4e9",borderRadius:8,cursor:"pointer",marginBottom:14}}>
-                <div style={{fontWeight:700,fontSize:14,color:"#5e35b1"}}>📄 De uma planilha (Excel)</div>
-                <div style={{fontSize:12,color:"#888"}}>Por exemplo a programação exportada de outro app</div>
+                style={{width:"100%",textAlign:"left",padding:"10px 14px",background:"var(--t-bg-ede7f6, #ede7f6)",border:"1px solid var(--t-bd-d1c4e9, #d1c4e9)",borderRadius:8,cursor:"pointer",marginBottom:14}}>
+                <div style={{fontWeight:700,fontSize:14,color:"var(--t-fg-5e35b1, #5e35b1)"}}>📄 De uma planilha (Excel)</div>
+                <div style={{fontSize:12,color:"var(--t-fg-888888, #888)"}}>Por exemplo a programação exportada de outro app</div>
               </button>
-              <div style={{fontSize:11,fontWeight:700,color:"#888",textTransform:"uppercase",letterSpacing:0.5,marginBottom:6}}>De outra cultura do app</div>
+              <div style={{fontSize:11,fontWeight:700,color:"var(--t-fg-888888, #888)",textTransform:"uppercase",letterSpacing:0.5,marginBottom:6}}>De outra cultura do app</div>
               <div style={{display:"flex",flexDirection:"column",gap:8,maxHeight:320,overflowY:"auto",marginBottom:16}}>
                 {outras.map(({nome, c, outraSafra})=>{
                   const cats = Array.isArray(c.categories) ? c.categories : Object.values(c.categories||{});
                   const nProdutos = cats.reduce((s,cat)=>s+(Array.isArray(cat&&cat.products) ? cat.products : Object.values((cat&&cat.products)||{})).length,0);
                   return (
                     <button key={(outraSafra?"o:":"")+nome} data-importar-de={(outraSafra?(isVerao?"Inverno":"Verão"):(isVerao?"Verão":"Inverno"))+":"+nome} onClick={()=>importarProdutosDeCultura(nome, outraSafra)} disabled={!nProdutos}
-                      style={{textAlign:"left",padding:"10px 14px",background:nProdutos?"#f5f5f5":"#fafafa",border:"1px solid #e0e0e0",borderRadius:8,cursor:nProdutos?"pointer":"not-allowed",opacity:nProdutos?1:0.5}}>
-                      <div style={{fontWeight:700,fontSize:14,color:"#1a3a1a"}}>{nome} <span style={{fontWeight:600,fontSize:11,color:outraSafra?"#e65100":"#2e7d32",background:outraSafra?"#fff3e0":"#e8f5e9",borderRadius:4,padding:"1px 6px",marginLeft:4}}>{outraSafra?(isVerao?"Inverno":"Verão"):(isVerao?"Verão":"Inverno")}</span> {!c.ativo && <span style={{fontWeight:400,color:"#999"}}>(inativo)</span>}</div>
-                      <div style={{fontSize:12,color:"#888"}}>{cats.length} categorias · {nProdutos} produtos</div>
+                      style={{textAlign:"left",padding:"10px 14px",background:nProdutos?"var(--t-bg-f5f5f5, #f5f5f5)":"var(--t-bg-fafafa, #fafafa)",border:"1px solid var(--t-bd-e0e0e0, #e0e0e0)",borderRadius:8,cursor:nProdutos?"pointer":"not-allowed",opacity:nProdutos?1:0.5}}>
+                      <div style={{fontWeight:700,fontSize:14,color:"var(--t-fg-1a3a1a, #1a3a1a)"}}>{nome} <span style={{fontWeight:600,fontSize:11,color:outraSafra?"var(--t-fg-e65100, #e65100)":"var(--t-fg-2e7d32, #2e7d32)",background:outraSafra?"var(--t-bg-fff3e0, #fff3e0)":"var(--t-bg-e8f5e9, #e8f5e9)",borderRadius:4,padding:"1px 6px",marginLeft:4}}>{outraSafra?(isVerao?"Inverno":"Verão"):(isVerao?"Verão":"Inverno")}</span> {!c.ativo && <span style={{fontWeight:400,color:"var(--t-fg-999999, #999)"}}>(inativo)</span>}</div>
+                      <div style={{fontSize:12,color:"var(--t-fg-888888, #888)"}}>{cats.length} categorias · {nProdutos} produtos</div>
                     </button>
                   );
                 })}
-                {outras.length===0 && <div style={{fontSize:13,color:"#999",textAlign:"center",padding:20}}>Nenhuma outra cultura disponível.</div>}
+                {outras.length===0 && <div style={{fontSize:13,color:"var(--t-fg-999999, #999)",textAlign:"center",padding:20}}>Nenhuma outra cultura disponível.</div>}
               </div>
-              <button onClick={()=>setShowImportModal(false)} style={{width:"100%",padding:"12px",background:"#f5f5f5",border:"none",borderRadius:8,fontSize:14,cursor:"pointer"}}>Cancelar</button>
+              <button onClick={()=>setShowImportModal(false)} style={{width:"100%",padding:"12px",background:"var(--t-bg-f5f5f5, #f5f5f5)",border:"none",borderRadius:8,fontSize:14,cursor:"pointer"}}>Cancelar</button>
             </div>
           </div>
         );
@@ -12085,9 +12151,9 @@ function App() {
       ══════════════════════════════════════════════════════ */}
       {showImportProg && (
         <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.45)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:1000,padding:16}}>
-          <div style={{background:"#fff",borderRadius:10,padding:20,maxWidth:920,width:"100%",maxHeight:"85vh",display:"flex",flexDirection:"column"}}>
-            <div style={{fontWeight:700,fontSize:15,color:"#5e35b1",marginBottom:6}}>📄 Importar produtos de planilha</div>
-            <div style={{fontSize:12,color:"#666",marginBottom:12}}>
+          <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,padding:20,maxWidth:920,width:"100%",maxHeight:"85vh",display:"flex",flexDirection:"column"}}>
+            <div style={{fontWeight:700,fontSize:15,color:"var(--t-fg-5e35b1, #5e35b1)",marginBottom:6}}>📄 Importar produtos de planilha</div>
+            <div style={{fontSize:12,color:"var(--t-fg-666666, #666)",marginBottom:12}}>
               Colunas aceitas: <b>Cultura</b>, <b>Categoria</b>, <b>Produto</b>, <b>Ingrediente Ativo</b>, <b>Dose</b>, <b>Área</b>, <b>Qtd</b>, <b>Unidade</b>, <b>Fase</b>, <b>Obs</b> e <b>Preço</b> — só Produto é obrigatório.
               Maiúscula, acento e underline não importam. Sem coluna Cultura, tudo entra em <b>{activeCulture}</b>; sem Área, usa a área da cultura.
               Categoria aceita o nome curto ("Herbicidas", "Óleos"). Linha que não puder entrar aparece marcada com o motivo e não é importada.
@@ -12099,13 +12165,13 @@ function App() {
               const nok = importProgPreview.filter(l=>linhaImportBloqueada(l));
               const aApagar = importProgSubstituir ? contarSubstituidos() : 0;
               return (<>
-                <div style={{fontSize:12,color:"#334155",marginBottom:8}}>
-                  <b>{importProgPreview.length}</b> linha(s) lida(s) · <b style={{color:"#2e7d32"}}>{ok.length}</b> prontas pra importar
-                  {nok.length>0 && <> · <b style={{color:"#c62828"}}>{nok.length}</b> com pendência</>}
+                <div style={{fontSize:12,color:"var(--t-fg-334155, #334155)",marginBottom:8}}>
+                  <b>{importProgPreview.length}</b> linha(s) lida(s) · <b style={{color:"var(--t-fg-2e7d32, #2e7d32)"}}>{ok.length}</b> prontas pra importar
+                  {nok.length>0 && <> · <b style={{color:"var(--t-fg-c62828, #c62828)"}}>{nok.length}</b> com pendência</>}
                 </div>
-                <label style={{display:"flex",alignItems:"flex-start",gap:8,padding:"8px 10px",background:importProgSubstituir?"#fff3e0":"#f7f7f7",borderRadius:6,marginBottom:10,cursor:"pointer"}}>
+                <label style={{display:"flex",alignItems:"flex-start",gap:8,padding:"8px 10px",background:importProgSubstituir?"var(--t-bg-fff3e0, #fff3e0)":"var(--t-bg-f7f7f7, #f7f7f7)",borderRadius:6,marginBottom:10,cursor:"pointer"}}>
                   <input type="checkbox" checked={importProgSubstituir} onChange={e=>setImportProgSubstituir(e.target.checked)} style={{marginTop:2}}/>
-                  <span style={{fontSize:12,color:importProgSubstituir?"#e65100":"#555"}}>
+                  <span style={{fontSize:12,color:importProgSubstituir?"var(--t-fg-e65100, #e65100)":"var(--t-fg-555555, #555)"}}>
                     <b>Substituir</b> — apagar os produtos que já estão nas categorias desta planilha antes de importar,
                     deixando cada categoria igualzinha à planilha. Só mexe nas categorias e culturas que o arquivo traz.
                     {importProgSubstituir && aApagar>0 && <b> Serão apagados {aApagar} produto(s).</b>}
@@ -12113,14 +12179,14 @@ function App() {
                 </label>
                 <div style={{overflowY:"auto",flex:1,marginBottom:12}}>
                   <table style={{width:"100%",borderCollapse:"collapse",fontSize:11}}>
-                    <thead><tr style={{background:"#ede7f6",position:"sticky",top:0}}>
+                    <thead><tr style={{background:"var(--t-bg-ede7f6, #ede7f6)",position:"sticky",top:0}}>
                       {["","Cultura","Categoria","Produto","I.A.","Dose","Área","Preço","Situação"].map(h=>(
-                        <th key={h} style={{padding:"6px 7px",textAlign:"left",color:"#5e35b1",fontSize:9,letterSpacing:1,textTransform:"uppercase",whiteSpace:"nowrap"}}>{h}</th>
+                        <th key={h} style={{padding:"6px 7px",textAlign:"left",color:"var(--t-fg-5e35b1, #5e35b1)",fontSize:9,letterSpacing:1,textTransform:"uppercase",whiteSpace:"nowrap"}}>{h}</th>
                       ))}
                     </tr></thead>
                     <tbody>
                       {importProgPreview.map((l,i)=>(
-                        <tr key={i} style={{background:i%2===0?"#fff":"#fafafa",opacity:linhaImportBloqueada(l)?0.55:(l.marcado?1:0.5)}}>
+                        <tr key={i} style={{background:i%2===0?"var(--t-bg-ffffff, #fff)":"var(--t-bg-fafafa, #fafafa)",opacity:linhaImportBloqueada(l)?0.55:(l.marcado?1:0.5)}}>
                           <td style={{padding:"4px 7px"}}>
                             <input type="checkbox" checked={l.marcado&&!linhaImportBloqueada(l)} disabled={linhaImportBloqueada(l)}
                               onChange={()=>setImportProgPreview(pv=>pv.map((y,j)=>j===i?{...y,marcado:!y.marcado}:y))}/>
@@ -12128,11 +12194,11 @@ function App() {
                           <td style={{padding:"4px 7px"}}>{l.cultura||"—"}</td>
                           <td style={{padding:"4px 7px"}}>{l.categoria||"—"}</td>
                           <td style={{padding:"4px 7px",fontWeight:600}}>{l.produto}</td>
-                          <td style={{padding:"4px 7px",color:"#888"}}>{l.ingrediente_ativo||"—"}</td>
+                          <td style={{padding:"4px 7px",color:"var(--t-fg-888888, #888)"}}>{l.ingrediente_ativo||"—"}</td>
                           <td style={{padding:"4px 7px",textAlign:"right"}}>{l.dose?fmtN(l.dose,3):"—"}</td>
                           <td style={{padding:"4px 7px",textAlign:"right"}}>{l.area?fmtN(l.area,1):"—"}</td>
                           <td style={{padding:"4px 7px",textAlign:"right"}}>{l.preco?fmt(l.preco):"—"}</td>
-                          <td style={{padding:"4px 7px",color:linhaImportBloqueada(l)?"#c62828":"#2e7d32"}}>
+                          <td style={{padding:"4px 7px",color:linhaImportBloqueada(l)?"var(--t-fg-c62828, #c62828)":"var(--t-fg-2e7d32, #2e7d32)"}}>
                             {linhaImportBloqueada(l) ? l.motivo : (l.motivo===MOTIVO_JA_EXISTE ? "substitui a existente" : "ok")}
                           </td>
                         </tr>
@@ -12142,10 +12208,10 @@ function App() {
                 </div>
               </>);
             })()}
-            {importProgErro && <div style={{fontSize:12,color:"#c62828",marginBottom:10}}>{importProgErro}</div>}
+            {importProgErro && <div style={{fontSize:12,color:"var(--t-fg-c62828, #c62828)",marginBottom:10}}>{importProgErro}</div>}
             <div style={{display:"flex",justifyContent:"flex-end",gap:8}}>
               <button onClick={()=>{setShowImportProg(false);setImportProgPreview(null);setImportProgErro("");}}
-                style={{padding:"8px 16px",background:"#eee",border:"none",borderRadius:6,fontSize:12,cursor:"pointer"}}>Cancelar</button>
+                style={{padding:"8px 16px",background:"var(--t-bg-eeeeee, #eee)",border:"none",borderRadius:6,fontSize:12,cursor:"pointer"}}>Cancelar</button>
               {importProgPreview && (
                 <button onClick={()=>{
                     const n = contarSubstituidos();
@@ -12166,36 +12232,36 @@ function App() {
       ══════════════════════════════════════════════════════ */}
       {propostaIA && (
         <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.45)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:1000,padding:16}}>
-          <div style={{background:"#fff",borderRadius:10,padding:20,maxWidth:820,width:"100%",maxHeight:"85vh",display:"flex",flexDirection:"column"}}>
-            <div style={{fontWeight:700,fontSize:15,color:"#00695c",marginBottom:6}}>🧪 Conferir antes de preencher</div>
-            <div style={{fontSize:12,color:"#666",marginBottom:12}}>
+          <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,padding:20,maxWidth:820,width:"100%",maxHeight:"85vh",display:"flex",flexDirection:"column"}}>
+            <div style={{fontWeight:700,fontSize:15,color:"var(--t-fg-00695c, #00695c)",marginBottom:6}}>🧪 Conferir antes de preencher</div>
+            <div style={{fontSize:12,color:"var(--t-fg-666666, #666)",marginBottom:12}}>
               Desmarque o que estiver errado — só o que ficar marcado é gravado. A coluna <b>Fonte</b> mostra de onde veio cada ingrediente ativo.
               Produto cujo nome aparece no catálogo com ingredientes diferentes não entra nesta lista, pra não chutar.
             </div>
             <div style={{display:"flex",gap:8,marginBottom:8}}>
               <button onClick={()=>setPropostaIA(pv=>({...pv, propostas:pv.propostas.map(x=>({...x,marcado:true}))}))}
-                style={{padding:"4px 10px",background:"#e0f2f1",border:"none",borderRadius:5,color:"#00695c",fontSize:11,cursor:"pointer"}}>Marcar todos</button>
+                style={{padding:"4px 10px",background:"var(--t-bg-e0f2f1, #e0f2f1)",border:"none",borderRadius:5,color:"var(--t-fg-00695c, #00695c)",fontSize:11,cursor:"pointer"}}>Marcar todos</button>
               <button onClick={()=>setPropostaIA(pv=>({...pv, propostas:pv.propostas.map(x=>({...x,marcado:false}))}))}
-                style={{padding:"4px 10px",background:"#f5f5f5",border:"none",borderRadius:5,color:"#666",fontSize:11,cursor:"pointer"}}>Desmarcar todos</button>
+                style={{padding:"4px 10px",background:"var(--t-bg-f5f5f5, #f5f5f5)",border:"none",borderRadius:5,color:"var(--t-fg-666666, #666)",fontSize:11,cursor:"pointer"}}>Desmarcar todos</button>
             </div>
             <div style={{overflowY:"auto",flex:1,marginBottom:12}}>
               <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
-                <thead><tr style={{background:"#e0f2f1",position:"sticky",top:0}}>
+                <thead><tr style={{background:"var(--t-bg-e0f2f1, #e0f2f1)",position:"sticky",top:0}}>
                   {["","Produto","Ingrediente ativo","Fonte","Cultura / Categoria"].map(h=>(
-                    <th key={h} style={{padding:"6px 8px",textAlign:"left",color:"#00695c",fontSize:9,letterSpacing:1,textTransform:"uppercase"}}>{h}</th>
+                    <th key={h} style={{padding:"6px 8px",textAlign:"left",color:"var(--t-fg-00695c, #00695c)",fontSize:9,letterSpacing:1,textTransform:"uppercase"}}>{h}</th>
                   ))}
                 </tr></thead>
                 <tbody>
                   {propostaIA.propostas.map((x,i)=>(
-                    <tr key={i} style={{background:i%2===0?"#fff":"#fafafa",opacity:x.marcado?1:0.45}}>
+                    <tr key={i} style={{background:i%2===0?"var(--t-bg-ffffff, #fff)":"var(--t-bg-fafafa, #fafafa)",opacity:x.marcado?1:0.45}}>
                       <td style={{padding:"5px 8px"}}>
                         <input type="checkbox" checked={x.marcado}
                           onChange={()=>setPropostaIA(pv=>({...pv, propostas:pv.propostas.map((y,j)=>j===i?{...y,marcado:!y.marcado}:y)}))}/>
                       </td>
                       <td style={{padding:"5px 8px",fontWeight:600}}>{x.produto}</td>
-                      <td style={{padding:"5px 8px",color:"#333"}}>{x.ia}</td>
-                      <td style={{padding:"5px 8px",color:x.fonte.includes("marca")?"#e65100":"#888",fontSize:11}}>{x.fonte}</td>
-                      <td style={{padding:"5px 8px",color:"#999",fontSize:11}}>{x.cultura} / {x.categoria}</td>
+                      <td style={{padding:"5px 8px",color:"var(--t-fg-333333, #333)"}}>{x.ia}</td>
+                      <td style={{padding:"5px 8px",color:x.fonte.includes("marca")?"var(--t-fg-e65100, #e65100)":"var(--t-fg-888888, #888)",fontSize:11}}>{x.fonte}</td>
+                      <td style={{padding:"5px 8px",color:"var(--t-fg-999999, #999)",fontSize:11}}>{x.cultura} / {x.categoria}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -12204,20 +12270,20 @@ function App() {
                 const comSugestao = propostaIA.semCorrespondencia.filter(e=>e.sugestoes.length>0);
                 const semSugestao = propostaIA.semCorrespondencia.filter(e=>e.sugestoes.length===0);
                 return (
-                  <div style={{marginTop:14,borderTop:"1px solid #eee",paddingTop:10}}>
-                    <div style={{fontSize:11,fontWeight:700,color:"#888",textTransform:"uppercase",letterSpacing:0.5,marginBottom:6}}>
+                  <div style={{marginTop:14,borderTop:"1px solid var(--t-bd-eeeeee, #eee)",paddingTop:10}}>
+                    <div style={{fontSize:11,fontWeight:700,color:"var(--t-fg-888888, #888)",textTransform:"uppercase",letterSpacing:0.5,marginBottom:6}}>
                       Sem correspondência segura ({propostaIA.semCorrespondencia.length})
                     </div>
                     {comSugestao.length>0 && (
                       <div style={{marginBottom:8}}>
-                        <div style={{fontSize:11,color:"#666",marginBottom:6}}>Parecidos no catálogo — clique pra usar (some as {comSugestao.reduce((s,e)=>s+e.instancias.length,0)} ocorrência(s) pra revisão acima):</div>
+                        <div style={{fontSize:11,color:"var(--t-fg-666666, #666)",marginBottom:6}}>Parecidos no catálogo — clique pra usar (some as {comSugestao.reduce((s,e)=>s+e.instancias.length,0)} ocorrência(s) pra revisão acima):</div>
                         {comSugestao.map(entry=>(
-                          <div key={entry.key} style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",padding:"5px 0",borderBottom:"1px solid #f5f5f5"}}>
+                          <div key={entry.key} style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",padding:"5px 0",borderBottom:"1px solid var(--t-bd-f5f5f5, #f5f5f5)"}}>
                             <span style={{fontSize:12,fontWeight:600,minWidth:150}}>{entry.produto}{entry.instancias.length>1?` (${entry.instancias.length}x)`:""}</span>
                             {entry.sugestoes.map((s,si)=>(
                               <button key={si} onClick={()=>escolherSugestaoIA(entry.key, s)}
                                 title={s.ia}
-                                style={{padding:"3px 9px",background:"#ede7f6",border:"1px solid #d1c4e9",borderRadius:12,color:"#4527a0",fontSize:11,cursor:"pointer"}}>
+                                style={{padding:"3px 9px",background:"var(--t-bg-ede7f6, #ede7f6)",border:"1px solid var(--t-bd-d1c4e9, #d1c4e9)",borderRadius:12,color:"var(--t-fg-4527a0, #4527a0)",fontSize:11,cursor:"pointer"}}>
                                 {s.nome} <span style={{opacity:0.65}}>({Math.round(s.score*100)}%)</span>
                               </button>
                             ))}
@@ -12226,7 +12292,7 @@ function App() {
                       </div>
                     )}
                     {semSugestao.length>0 && (
-                      <div style={{fontSize:11,color:"#888"}}>
+                      <div style={{fontSize:11,color:"var(--t-fg-888888, #888)"}}>
                         Nenhuma sugestão pra estes ({semSugestao.length}), ficam em branco: {semSugestao.slice(0,20).map(e=>e.produto).join(", ")}{semSugestao.length>20?"…":""}
                       </div>
                     )}
@@ -12236,7 +12302,7 @@ function App() {
             </div>
             <div style={{display:"flex",justifyContent:"flex-end",gap:8}}>
               <button onClick={()=>setPropostaIA(null)}
-                style={{padding:"8px 16px",background:"#eee",border:"none",borderRadius:6,fontSize:12,cursor:"pointer"}}>Cancelar</button>
+                style={{padding:"8px 16px",background:"var(--t-bg-eeeeee, #eee)",border:"none",borderRadius:6,fontSize:12,cursor:"pointer"}}>Cancelar</button>
               <button onClick={aplicarPropostaIA}
                 style={{padding:"8px 16px",background:"#00695c",border:"none",borderRadius:6,color:"#fff",fontSize:12,fontWeight:700,cursor:"pointer"}}>
                 ✓ Preencher {propostaIA.propostas.filter(x=>x.marcado).length} produto(s)
@@ -12316,7 +12382,7 @@ function App() {
           <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.7)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:1000,overflowY:"auto",padding:"20px"}}>
             <div style={{background:"#0d1e36",borderRadius:14,padding:"24px",width:"min(900px,95vw)",border:"1px solid #1e3a5f",maxHeight:"90vh",overflowY:"auto"}}>
               <div style={{color:"#e8f4fd",fontSize:18,fontWeight:800,marginBottom:4}}>✅ Fechar Cotação</div>
-              <div style={{color:"#5a7a9a",fontSize:12,marginBottom:20}}>Selecione o fornecedor e preço final para cada produto. Para dividir entre fornecedores, adicione linhas. O preço médio ponderado será lançado na programação.</div>
+              <div style={{color:"var(--t-fg-5a7a9a, #5a7a9a)",fontSize:12,marginBottom:20}}>Selecione o fornecedor e preço final para cada produto. Para dividir entre fornecedores, adicione linhas. O preço médio ponderado será lançado na programação.</div>
               
               {produtos.map(p=>{
                 const key=p.nome.toLowerCase();
@@ -12336,17 +12402,17 @@ function App() {
                   <div key={key} style={{background:"#111d35",borderRadius:9,padding:"14px",marginBottom:10,border:"1px solid #1e3a5f"}}>
                     <div style={{display:"flex",gap:12,marginBottom:10,flexWrap:"wrap"}}>
                       <div style={{flex:2}}>
-                        <div style={{fontSize:10,color:"#5a7a9a",marginBottom:3}}>NOME COMERCIAL</div>
+                        <div style={{fontSize:10,color:"var(--t-fg-5a7a9a, #5a7a9a)",marginBottom:3}}>NOME COMERCIAL</div>
                         <input value={dec.nomeReal} onChange={e=>setDecisions(d=>({...d,[key]:{...d[key],nomeReal:e.target.value}}))}
                           style={{width:"100%",padding:"6px 9px",background:"#0d1e36",border:"1px solid #1e3a5f",borderRadius:5,color:"#e8f4fd",fontSize:12,outline:"none",boxSizing:"border-box"}}/>
                       </div>
                       {isInsFechar && <div style={{flex:2}}>
-                        <div style={{fontSize:10,color:"#5a7a9a",marginBottom:3}}>INGREDIENTE ATIVO</div>
+                        <div style={{fontSize:10,color:"var(--t-fg-5a7a9a, #5a7a9a)",marginBottom:3}}>INGREDIENTE ATIVO</div>
                         <input value={dec.iaReal} onChange={e=>setDecisions(d=>({...d,[key]:{...d[key],iaReal:e.target.value}}))}
                           style={{width:"100%",padding:"6px 9px",background:"#0d1e36",border:"1px solid #1e3a5f",borderRadius:5,color:"#e8f4fd",fontSize:12,outline:"none",boxSizing:"border-box"}}/>
                       </div>}
                       <div style={{display:"flex",alignItems:"flex-end",gap:8}}>
-                        <div style={{fontSize:11,color:"#4ade80",fontWeight:700}}>Preço médio: {fmtC(pm)}</div>
+                        <div style={{fontSize:11,color:"var(--t-fg-4ade80, #4ade80)",fontWeight:700}}>Preço médio: {fmtC(pm)}</div>
                       </div>
                     </div>
                     {allVals.length>0&&<div style={{display:"flex",gap:6,flexWrap:"wrap",marginBottom:8}}>
@@ -12368,7 +12434,7 @@ function App() {
                         </select>
                         <input type="number" placeholder="%" value={split.qtd} onChange={e=>updateSplit(key,si,"qtd",e.target.value)}
                           style={{width:70,padding:"6px 9px",background:"#0d1e36",border:"1px solid #1e3a5f",borderRadius:5,color:"#e8f4fd",fontSize:12,outline:"none",textAlign:"right"}}/>
-                        <span style={{color:"#5a7a9a",fontSize:11}}>%</span>
+                        <span style={{color:"var(--t-fg-5a7a9a, #5a7a9a)",fontSize:11}}>%</span>
                         <input type="number" placeholder="Preço" value={split.preco} onChange={e=>updateSplit(key,si,"preco",e.target.value)}
                           style={{width:110,padding:"6px 9px",background:"#0d1e36",border:"1px solid #1e3a5f",borderRadius:5,color:"#e8f4fd",fontSize:12,outline:"none",textAlign:"right"}}/>
                         {dec.splits.length>1&&<button onClick={()=>remSplit(key,si)} style={{background:"none",border:"none",color:"#e57373",cursor:"pointer",fontSize:14}}>✕</button>}
@@ -12380,7 +12446,7 @@ function App() {
               })}
 
               <div style={{display:"flex",gap:12,marginTop:16}}>
-                <button onClick={confirmar} style={{flex:1,padding:"13px",background:"linear-gradient(135deg,#2e7d32,#1b5e20)",border:"none",borderRadius:8,color:"#fff",fontSize:14,fontWeight:700,cursor:"pointer"}}>
+                <button onClick={confirmar} style={{flex:1,padding:"13px",background:"linear-gradient(135deg,#2e7d32,var(--t-bg-1b5e20, #1b5e20))",border:"none",borderRadius:8,color:"#fff",fontSize:14,fontWeight:700,cursor:"pointer"}}>
                   ✅ Confirmar e Lançar na Programação
                 </button>
                 <button onClick={()=>setShowFecharCotModal(false)} style={{padding:"13px 20px",background:"#1e3a5f",border:"none",borderRadius:8,color:"#7a9ab8",fontSize:13,cursor:"pointer"}}>Cancelar</button>
@@ -12405,32 +12471,32 @@ function App() {
         }
         return (
           <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.7)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:1000,overflowY:"auto",padding:"20px"}}>
-            <div style={{background:"#fff",borderRadius:14,padding:"24px",width:"min(800px,95vw)",maxHeight:"90vh",overflowY:"auto",boxShadow:"0 24px 80px rgba(0,0,0,0.3)"}}>
+            <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:14,padding:"24px",width:"min(800px,95vw)",maxHeight:"90vh",overflowY:"auto",boxShadow:"0 24px 80px rgba(0,0,0,0.3)"}}>
               <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:6}}>
                 <div>
-                  <div style={{fontSize:20,fontWeight:800,color:"#1a3a1a"}}>📋 Pedido de Compra</div>
-                  <div style={{fontSize:12,color:"#888"}}>Cotação de {pedidoCompra.tipoLabel} — {pedidoCompra.safraLabel}. Cotação fechada e já lançada na Programação — envie a lista abaixo pra cada fornecedor.</div>
+                  <div style={{fontSize:20,fontWeight:800,color:"var(--t-fg-1a3a1a, #1a3a1a)"}}>📋 Pedido de Compra</div>
+                  <div style={{fontSize:12,color:"var(--t-fg-888888, #888)"}}>Cotação de {pedidoCompra.tipoLabel} — {pedidoCompra.safraLabel}. Cotação fechada e já lançada na Programação — envie a lista abaixo pra cada fornecedor.</div>
                 </div>
-                <button onClick={()=>setPedidoCompra(null)} style={{padding:"8px 14px",background:"#f5f5f5",border:"none",borderRadius:8,fontSize:13,cursor:"pointer"}}>Fechar ✕</button>
+                <button onClick={()=>setPedidoCompra(null)} style={{padding:"8px 14px",background:"var(--t-bg-f5f5f5, #f5f5f5)",border:"none",borderRadius:8,fontSize:13,cursor:"pointer"}}>Fechar ✕</button>
               </div>
               <div style={{display:"flex",flexDirection:"column",gap:14,marginTop:14}}>
                 {Object.entries(pedidoCompra.fornecedores).map(([nome,dados])=>{
                   const total = dados.itens.reduce((s,it)=>s+it.qtd*it.preco,0);
                   return (
-                    <div key={nome} style={{border:"1px solid #e0e0e0",borderRadius:10,padding:"14px 16px"}}>
+                    <div key={nome} style={{border:"1px solid var(--t-bd-e0e0e0, #e0e0e0)",borderRadius:10,padding:"14px 16px"}}>
                       <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:8,flexWrap:"wrap",gap:8}}>
-                        <div style={{fontWeight:800,fontSize:15,color:"#1a3a1a"}}>{nome}</div>
+                        <div style={{fontWeight:800,fontSize:15,color:"var(--t-fg-1a3a1a, #1a3a1a)"}}>{nome}</div>
                         <div style={{display:"flex",gap:8}}>
-                          <button onClick={()=>navigator.clipboard.writeText(textoFornecedor(nome,dados))} style={{padding:"6px 12px",background:"#f0f0f0",border:"none",borderRadius:6,fontSize:11,cursor:"pointer"}}>📋 Copiar texto</button>
+                          <button onClick={()=>navigator.clipboard.writeText(textoFornecedor(nome,dados))} style={{padding:"6px 12px",background:"var(--t-bg-f0f0f0, #f0f0f0)",border:"none",borderRadius:6,fontSize:11,cursor:"pointer"}}>📋 Copiar texto</button>
                           {dados.telefone && <a href={whatsappPedidoLink(nome,dados)} target="_blank" rel="noopener noreferrer" style={{padding:"6px 12px",background:"#25D366",color:"#fff",borderRadius:6,fontSize:11,textDecoration:"none",fontWeight:700}}>📱 WhatsApp</a>}
                         </div>
                       </div>
                       <div style={{overflowX:"auto"}}>
                         <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
                           <thead>
-                            <tr style={{background:"#f5f5f5"}}>
+                            <tr style={{background:"var(--t-bg-f5f5f5, #f5f5f5)"}}>
                               {["Produto","Qtd.","Unid.","Preço","Total","Vencimento"].map(h=>(
-                                <th key={h} style={{padding:"5px 8px",textAlign:"left",fontSize:10,color:"#888",textTransform:"uppercase",whiteSpace:"nowrap"}}>{h}</th>
+                                <th key={h} style={{padding:"5px 8px",textAlign:"left",fontSize:10,color:"var(--t-fg-888888, #888)",textTransform:"uppercase",whiteSpace:"nowrap"}}>{h}</th>
                               ))}
                             </tr>
                           </thead>
@@ -12441,14 +12507,14 @@ function App() {
                                 <td style={{padding:"5px 8px"}}>{fmtN(it.qtd,1)}</td>
                                 <td style={{padding:"5px 8px"}}>{it.unidade}</td>
                                 <td style={{padding:"5px 8px"}}>{fmt(it.preco)}</td>
-                                <td style={{padding:"5px 8px",fontWeight:700,color:"#2e7d32"}}>{fmt(it.qtd*it.preco)}</td>
-                                <td style={{padding:"5px 8px",color:"#888"}}>{it.venc}</td>
+                                <td style={{padding:"5px 8px",fontWeight:700,color:"var(--t-fg-2e7d32, #2e7d32)"}}>{fmt(it.qtd*it.preco)}</td>
+                                <td style={{padding:"5px 8px",color:"var(--t-fg-888888, #888)"}}>{it.venc}</td>
                               </tr>
                             ))}
                           </tbody>
                         </table>
                       </div>
-                      <div style={{textAlign:"right",marginTop:8,fontWeight:800,color:"#2e7d32"}}>Total: {fmt(total)}</div>
+                      <div style={{textAlign:"right",marginTop:8,fontWeight:800,color:"var(--t-fg-2e7d32, #2e7d32)"}}>Total: {fmt(total)}</div>
                     </div>
                   );
                 })}
@@ -12466,9 +12532,9 @@ function App() {
       if (!ap) return null;
       const ciclo = ciclosRecords.find(c=>c.id===ap.cicloId);
       return (
-        <div className="print-only" style={{padding:30,fontFamily:"system-ui,sans-serif",color:"#111"}}>
+        <div className="print-only" style={{padding:30,fontFamily:"system-ui,sans-serif",color:"var(--t-fg-111111, #111)"}}>
           <div style={{fontSize:20,fontWeight:800,marginBottom:4}}>Recomendação de Aplicação</div>
-          <div style={{fontSize:12,color:"#666",marginBottom:16}}>GC Agro{ciclo?` · ${ciclo.nome}`:""}</div>
+          <div style={{fontSize:12,color:"var(--t-fg-666666, #666)",marginBottom:16}}>GC Agro{ciclo?` · ${ciclo.nome}`:""}</div>
           <table style={{width:"100%",borderCollapse:"collapse",marginBottom:20,fontSize:13}}>
             <tbody>
               <tr><td style={{padding:"4px 0",fontWeight:700,width:160}}>Área(s):</td><td>{(ap.areaNomes||[]).join(", ")}</td></tr>
@@ -12491,7 +12557,7 @@ function App() {
             </thead>
             <tbody>
               {(ap.itens||[]).map((it,idx)=>(
-                <tr key={idx} style={{borderBottom:"1px solid #ddd"}}>
+                <tr key={idx} style={{borderBottom:"1px solid var(--t-bd-dddddd, #ddd)"}}>
                   <td style={{padding:"6px 4px",fontWeight:600}}>{it.nome}</td>
                   <td style={{padding:"6px 4px",textAlign:"right"}}>{fmtN(it.dose,3)} {it.unidade}</td>
                   {ap.areaPorTanqueHa>0 && <td style={{padding:"6px 4px",textAlign:"right"}}>{it.qtdPorTanque!=null?`${fmtN(it.qtdPorTanque,3)} ${it.unidade}`:"—"}</td>}
@@ -12512,7 +12578,7 @@ function App() {
   );
 }
 
-function StatC({label,value,color}){return <div style={{background:"#0d1e36",borderRadius:7,padding:"9px 11px"}}><div style={{fontSize:9,color:"#5a7a9a",textTransform:"uppercase",letterSpacing:1,marginBottom:3}}>{label}</div><div style={{fontSize:12,fontWeight:700,color}}>{value}</div></div>;}
+function StatC({label,value,color}){return <div style={{background:"#0d1e36",borderRadius:7,padding:"9px 11px"}}><div style={{fontSize:9,color:"var(--t-fg-5a7a9a, #5a7a9a)",textTransform:"uppercase",letterSpacing:1,marginBottom:3}}>{label}</div><div style={{fontSize:12,fontWeight:700,color}}>{value}</div></div>;}
 // "fbDb existe" só confirma que o SDK do Firebase carregou — não que a conexão em tempo
 // real está de pé (rede pode bloquear o WebSocket e o SDK carrega normalmente mesmo assim).
 // ".info/connected" é o caminho especial do Firebase que reflete o estado real da conexão.
@@ -12528,10 +12594,10 @@ function useFirebaseConnected() {
 }
 function SyncBadge(){
   const connected = useFirebaseConnected();
-  if (!fbDb) return <span title="Sem conexão com a nuvem — dados só neste aparelho/navegador" style={{fontSize:10,padding:"3px 9px",background:"#2a1a0d",border:"1px solid #f59e0b66",borderRadius:20,color:"#f59e0b"}}>⚠ Somente local</span>;
+  if (!fbDb) return <span title="Sem conexão com a nuvem — dados só neste aparelho/navegador" style={{fontSize:10,padding:"3px 9px",background:"#2a1a0d",border:"1px solid #f59e0b66",borderRadius:20,color:"var(--t-fg-f59e0b, #f59e0b)"}}>⚠ Somente local</span>;
   return connected
-    ? <span title="Sincronizado em nuvem — outros aparelhos veem em tempo real" style={{fontSize:10,padding:"3px 9px",background:"#0d2a1a",border:"1px solid #2e7d3266",borderRadius:20,color:"#4ade80"}}>☁️ Sincronizado</span>
-    : <span title="Sem conexão em tempo real com a nuvem agora — verifique sua internet. Dados ficam salvos neste aparelho e sincronizam quando a conexão voltar." style={{fontSize:10,padding:"3px 9px",background:"#2a1a0d",border:"1px solid #f59e0b66",borderRadius:20,color:"#f59e0b"}}>🔄 Conectando...</span>;
+    ? <span title="Sincronizado em nuvem — outros aparelhos veem em tempo real" style={{fontSize:10,padding:"3px 9px",background:"#0d2a1a",border:"1px solid #2e7d3266",borderRadius:20,color:"var(--t-fg-4ade80, #4ade80)"}}>☁️ Sincronizado</span>
+    : <span title="Sem conexão em tempo real com a nuvem agora — verifique sua internet. Dados ficam salvos neste aparelho e sincronizam quando a conexão voltar." style={{fontSize:10,padding:"3px 9px",background:"#2a1a0d",border:"1px solid #f59e0b66",borderRadius:20,color:"var(--t-fg-f59e0b, #f59e0b)"}}>🔄 Conectando...</span>;
 }
 function thS(align,bg,color="#7a9ab8"){return {padding:"8px 10px",background:bg,color,textAlign:align,fontSize:10,letterSpacing:1,fontWeight:600,textTransform:"uppercase",whiteSpace:"nowrap",border:"1px solid #1e3a5f22"};}
 function tdS(align,bg,color="#c8dff0",bold=false){return {padding:"7px 10px",background:bg,color,textAlign:align,fontSize:11,fontWeight:bold?700:400,border:"1px solid #1e3a5f22",whiteSpace:"nowrap"};}
