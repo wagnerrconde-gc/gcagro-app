@@ -337,7 +337,7 @@ function revendasDoFornecedor(str) {
 // Carimbo da versão publicada. Aparece ao lado do nome do app, pequeno. Serve pra saber, olhando
 // a tela, se o navegador já pegou a versão nova — sem isso qualquer "não mudou nada aqui" vira
 // adivinhação entre bug de verdade e página velha em cache. Atualizar a cada publicação.
-const VERSAO_APP = "30/12 · 3";
+const VERSAO_APP = "31/12 · 1";
 // O acento pode vir de dois jeitos: "é" numa letra só, ou "e" + acento separado (comum em texto
 // colado de PDF ou do celular). Na tela são idênticos, mas sem o normalize("NFD") o segundo
 // jeito não era reconhecido e o mesmo produto aparecia duas vezes ("Sulfato de Magnésio").
@@ -4688,6 +4688,8 @@ function App() {
   // que ela traz), pra a programação daquela categoria ficar exatamente igual à da planilha em
   // vez de misturar com o que já estava lançado.
   const [importProgSubstituir, setImportProgSubstituir] = useState(false);
+  // Importar de outra cultura: apagar antes os produtos que já estão na cultura aberta.
+  const [importCultSubstituir, setImportCultSubstituir] = useState(false);
   const MOTIVO_JA_EXISTE = "já existe nesta categoria";
   function linhaImportBloqueada(l) {
     if (!l.motivo) return false;
@@ -5219,10 +5221,19 @@ function App() {
     const fonte = outraSafra ? (isVerao ? dataInverno : dataVerao) : data;
     if (!origemNome || !fonte[origemNome] || (!outraSafra && origemNome===activeCulture)) return;
     const origemCopia = completarListasProg({ x: fonte[origemNome] }).x;
+    // "Apagar os que já estão aqui": esvazia todas as categorias da cultura aberta antes de
+    // copiar. Pede confirmação e guarda um ponto de retorno (dá pra desfazer no Backup).
+    const substituir = importCultSubstituir;
+    if (substituir) {
+      const n = (data[activeCulture]?.categories||[]).reduce((s,c)=>s+(c.products||[]).length,0);
+      if (n>0 && !window.confirm(`Isso vai APAGAR os ${n} produto(s) que já estão em ${activeCulture} e colocar no lugar os produtos de ${origemNome}. Confirma?`)) return;
+      salvarSnapshot(`Importar de ${origemNome} para ${activeCulture} (substituindo)`, fatiaProgAtual());
+    }
     setData(d=>{
       const nd = JSON.parse(JSON.stringify(d));
       const origem = outraSafra ? origemCopia : d[origemNome];
       const alvo = nd[activeCulture];
+      if (substituir) (alvo.categories||[]).forEach(c=>{ c.products = []; });
       // Cultura destino ainda sem área (ex.: Milho Semente nasce com 0 ha): mantém a área do
       // produto de origem, senão tudo entraria com quantidade zero.
       const areaAlvo = Number(alvo.area) > 0 ? alvo.area : null;
@@ -5241,6 +5252,7 @@ function App() {
       return nd;
     });
     setShowImportModal(false);
+    setImportCultSubstituir(false);
   }
   // Só atualiza o campo do produto na Programação — nunca cria nem atualiza nada em Compras
   // sozinho. O fluxo de verdade é sempre Planejamento/Compras alimentando a Programação (via
@@ -12209,13 +12221,21 @@ function App() {
           <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.5)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:1000}}>
             <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:14,padding:"24px",width:440,maxWidth:"calc(100vw - 32px)",boxSizing:"border-box",boxShadow:"0 24px 80px rgba(0,0,0,0.3)"}}>
               <div style={{fontSize:20,fontWeight:800,color:"var(--t-fg-1a3a1a, #1a3a1a)",marginBottom:6}}>📥 Importar para {activeCulture}</div>
-              <div style={{fontSize:13,color:"var(--t-fg-666666, #666)",marginBottom:14}}>Copie os produtos de outra cultura do app (Verão ou Inverno) ou de uma planilha. O que já existe aqui não é duplicado.</div>
+              <div style={{fontSize:13,color:"var(--t-fg-666666, #666)",marginBottom:14}}>Copie os produtos de outra cultura do app (Verão ou Inverno) ou de uma planilha. Produto com o mesmo nome não é duplicado.</div>
               <button data-importar-planilha onClick={()=>{setShowImportModal(false);setShowImportProg(true);setImportProgPreview(null);setImportProgErro("");}}
                 style={{width:"100%",textAlign:"left",padding:"10px 14px",background:"var(--t-bg-ede7f6, #ede7f6)",border:"1px solid var(--t-bd-d1c4e9, #d1c4e9)",borderRadius:8,cursor:"pointer",marginBottom:14}}>
                 <div style={{fontWeight:700,fontSize:14,color:"var(--t-fg-5e35b1, #5e35b1)"}}>📄 De uma planilha (Excel)</div>
                 <div style={{fontSize:12,color:"var(--t-fg-888888, #888)"}}>Por exemplo a programação exportada de outro app</div>
               </button>
               <div style={{fontSize:11,fontWeight:700,color:"var(--t-fg-888888, #888)",textTransform:"uppercase",letterSpacing:0.5,marginBottom:6}}>De outra cultura do app</div>
+              {(data[activeCulture]?.categories||[]).reduce((s,c)=>s+(c.products||[]).length,0)>0 && (
+                <label data-importar-substituir style={{display:"flex",alignItems:"flex-start",gap:8,padding:"8px 10px",background:importCultSubstituir?"var(--t-bg-fff3e0, #fff3e0)":"var(--t-bg-f7f7f7, #f7f7f7)",borderRadius:6,marginBottom:8,cursor:"pointer"}}>
+                  <input type="checkbox" checked={importCultSubstituir} onChange={e=>setImportCultSubstituir(e.target.checked)} style={{marginTop:2}}/>
+                  <span style={{fontSize:12,color:importCultSubstituir?"var(--t-fg-e65100, #e65100)":"var(--t-fg-555555, #555)"}}>
+                    <b>Apagar os {(data[activeCulture]?.categories||[]).reduce((s,c)=>s+(c.products||[]).length,0)} produto(s) que já estão em {activeCulture}</b> antes de importar (pra não ficar duplicado). Dá pra desfazer em Backup.
+                  </span>
+                </label>
+              )}
               <div style={{display:"flex",flexDirection:"column",gap:8,maxHeight:320,overflowY:"auto",marginBottom:16}}>
                 {outras.map(({nome, c, outraSafra})=>{
                   const cats = Array.isArray(c.categories) ? c.categories : Object.values(c.categories||{});
@@ -12230,7 +12250,7 @@ function App() {
                 })}
                 {outras.length===0 && <div style={{fontSize:13,color:"var(--t-fg-999999, #999)",textAlign:"center",padding:20}}>Nenhuma outra cultura disponível.</div>}
               </div>
-              <button onClick={()=>setShowImportModal(false)} style={{width:"100%",padding:"12px",background:"var(--t-bg-f5f5f5, #f5f5f5)",border:"none",borderRadius:8,fontSize:14,cursor:"pointer"}}>Cancelar</button>
+              <button onClick={()=>{setShowImportModal(false);setImportCultSubstituir(false);}} style={{width:"100%",padding:"12px",background:"var(--t-bg-f5f5f5, #f5f5f5)",border:"none",borderRadius:8,fontSize:14,cursor:"pointer"}}>Cancelar</button>
             </div>
           </div>
         );
