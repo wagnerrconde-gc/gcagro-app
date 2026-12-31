@@ -337,7 +337,7 @@ function revendasDoFornecedor(str) {
 // Carimbo da versão publicada. Aparece ao lado do nome do app, pequeno. Serve pra saber, olhando
 // a tela, se o navegador já pegou a versão nova — sem isso qualquer "não mudou nada aqui" vira
 // adivinhação entre bug de verdade e página velha em cache. Atualizar a cada publicação.
-const VERSAO_APP = "31/12 · 5";
+const VERSAO_APP = "31/12 · 6";
 // O acento pode vir de dois jeitos: "é" numa letra só, ou "e" + acento separado (comum em texto
 // colado de PDF ou do celular). Na tela são idênticos, mas sem o normalize("NFD") o segundo
 // jeito não era reconhecido e o mesmo produto aparecia duas vezes ("Sulfato de Magnésio").
@@ -682,6 +682,25 @@ function culturaComAreaGC(c, nova) {
     const seguia = p.area==null || p.area==="" || Math.abs((Number(p.area)||0) - antiga) < 0.001;
     return seguia ? { ...p, area: nova } : p;
   }) })) };
+}
+// Produtos da mesma cultura (mesmo nome, mesma temporada) na safra arquivada mais recente. Volta a cultura pronta pra entrar
+// na safra atual: preços de compra/fornecedor/revenda/vencimento zerados e área 0 (segue a área
+// da cultura quando ela for definida). null se nenhuma safra arquivada tem produtos dela.
+function culturaDaSafraAnterior(nome, arquivadas, verao) {
+  const conta = c => (c && Array.isArray(c.categories) ? c.categories : []).reduce((s,cat)=>s+((cat&&cat.products)||[]).length,0);
+  const lista = [...(arquivadas||[])].reverse();
+  for (const chave of [verao ? "dataVerao" : "dataInverno"]) {
+    for (const arq of lista) {
+      const c = arq && arq[chave] && arq[chave][nome];
+      if (!c || !conta(c)) continue;
+      const copia = JSON.parse(JSON.stringify(c));
+      copia.categories = (copia.categories||[]).map(cat => ({ ...cat, products: ((cat&&cat.products)||[]).map(pr => ({
+        ...pr, area: 0, preco_compra: null, fornecedor_compra: null, revenda: "", vencimento: "",
+      })) }));
+      return { cultura: { ...copia, area: 0 }, safra: arq.nome || "" };
+    }
+  }
+  return null;
 }
 function calcProdTotal(p, cat, culture) {
   const preco = precoEfetivo(p);
@@ -3938,7 +3957,18 @@ function App() {
       if (!marcar.length) return;
       setDados(d => {
         const nd = { ...d };
+        const verao = setDados === setDataVerao;
+        const qtdProdutos = c => ((c && c.categories)||[]).reduce((s,cat)=>s+((cat&&cat.products)||[]).length,0);
         marcar.forEach(nome => {
+          // Cultura que volta pra safra sem nenhum produto: já entra com os da safra anterior.
+          if (!qtdProdutos(nd[nome])) {
+            const ant = culturaDaSafraAnterior(nome, safrasArquivadas, verao);
+            if (ant) {
+              const atual = nd[nome] || {};
+              nd[nome] = { ...ant.cultura, area: Number(atual.area)||0, ativo: true, noPlano: true, daSafraAnterior: ant.safra };
+              return;
+            }
+          }
           if (nd[nome]) { nd[nome] = { ...nd[nome], ativo: true, noPlano: true }; return; }
           const modelo = Object.values(nd).find(c => c && Array.isArray(c.categories)) || { categories: [] };
           nd[nome] = { area: 0, ativo: true, noPlano: true, op_costs: Object.fromEntries(Object.keys(modelo.op_costs||{}).map(k => [k, 0])),
@@ -3947,7 +3977,7 @@ function App() {
         return nd;
       });
     });
-  }, [areasPlanoVerao, areasPlanoInverno, dataVerao, dataInverno]);
+  }, [areasPlanoVerao, areasPlanoInverno, dataVerao, dataInverno, safrasArquivadas]);
   const [planObsVerao, setPlanObsVerao]       = useState(() => loadLS(KEY_PLANEJAMENTO+"_obs_verao", ""));
   const [planObsSafrinha, setPlanObsSafrinha] = useState(() => loadLS(KEY_PLANEJAMENTO+"_obs_safrinha", ""));
   const [planObsVerao2, setPlanObsVerao2]       = useState(() => loadLS(KEY_PLANEJAMENTO+"_obs_verao2", ""));
@@ -5218,7 +5248,15 @@ function App() {
   // ── Programação helpers ──
   function toggleCat(idx) { setExpandedCats(e=>({...e,[activeCulture+idx]:!e[activeCulture+idx]})); }
   function toggleCultura(nome) {
-    setData(d=>{ const nd=JSON.parse(JSON.stringify(d)); if(nd[nome]) nd[nome].ativo=!nd[nome].ativo; return nd; });
+    setData(d=>{ const nd=JSON.parse(JSON.stringify(d)); if(!nd[nome]) return nd;
+      nd[nome].ativo=!nd[nome].ativo;
+      // Reativada sem nenhum produto: já vem com os produtos dela na safra anterior.
+      const vazia = !((nd[nome].categories)||[]).some(cat=>((cat&&cat.products)||[]).length);
+      if (nd[nome].ativo && vazia) {
+        const ant = culturaDaSafraAnterior(nome, safrasArquivadas, isVerao);
+        if (ant) nd[nome] = { ...ant.cultura, area: Number(nd[nome].area)||0, ativo: true, noPlano: nd[nome].noPlano, daSafraAnterior: ant.safra };
+      }
+      return nd; });
   }
   function deleteCultura(nome) {
     if (!window.confirm(`Remover cultura "${nome}"?`)) return;
@@ -5232,10 +5270,11 @@ function App() {
   // cultura destino, e preco_compra/fornecedor_compra são zerados (ainda não comprado).
   // outraSafra=true: a cultura de origem está na OUTRA Programação (ex.: Milho do Verão
   // copiado pro Milho Semente, que fica no Inverno).
-  function importarProdutosDeCultura(origemNome, outraSafra=false) {
+  // origemPronta: a cultura já montada (ex.: a mesma cultura numa safra arquivada).
+  function importarProdutosDeCultura(origemNome, outraSafra=false, origemPronta=null) {
     const fonte = outraSafra ? (isVerao ? dataInverno : dataVerao) : data;
-    if (!origemNome || !fonte[origemNome] || (!outraSafra && origemNome===activeCulture)) return;
-    const origemCopia = completarListasProg({ x: fonte[origemNome] }).x;
+    if (!origemPronta && (!origemNome || !fonte[origemNome] || (!outraSafra && origemNome===activeCulture))) return;
+    const origemCopia = completarListasProg({ x: origemPronta || fonte[origemNome] }).x;
     // "Apagar os que já estão aqui": esvazia todas as categorias da cultura aberta antes de
     // copiar. Pede confirmação e guarda um ponto de retorno (dá pra desfazer no Backup).
     const substituir = importCultSubstituir;
@@ -5246,7 +5285,7 @@ function App() {
     }
     setData(d=>{
       const nd = JSON.parse(JSON.stringify(d));
-      const origem = outraSafra ? origemCopia : d[origemNome];
+      const origem = (outraSafra || origemPronta) ? origemCopia : d[origemNome];
       const alvo = nd[activeCulture];
       if (!Array.isArray(alvo.categories)) alvo.categories = [];
       if (substituir) (alvo.categories||[]).forEach(c=>{ c.products = []; });
@@ -12282,6 +12321,28 @@ function App() {
                 <div style={{fontWeight:700,fontSize:14,color:"var(--t-fg-5e35b1, #5e35b1)"}}>📄 De uma planilha (Excel)</div>
                 <div style={{fontSize:12,color:"var(--t-fg-888888, #888)"}}>Por exemplo a programação exportada de outro app</div>
               </button>
+              {(()=>{
+                // Mesma cultura em safras arquivadas (a mais recente primeiro).
+                const anteriores = [...(safrasArquivadas||[])].reverse().map(arq => {
+                  const ant = culturaDaSafraAnterior(activeCulture, [arq], isVerao);
+                  if (!ant) return null;
+                  const n = (ant.cultura.categories||[]).reduce((s,c)=>s+(c.products||[]).length,0);
+                  return { safra: arq.nome, cultura: ant.cultura, n };
+                }).filter(Boolean);
+                if (!anteriores.length) return null;
+                return (<>
+                  <div style={{fontSize:11,fontWeight:700,color:"var(--t-fg-888888, #888)",textTransform:"uppercase",letterSpacing:0.5,marginBottom:6}}>{activeCulture} de safra anterior</div>
+                  <div style={{display:"flex",flexDirection:"column",gap:8,marginBottom:14}}>
+                    {anteriores.map(a=>(
+                      <button key={a.safra} data-importar-safra={a.safra} onClick={()=>importarProdutosDeCultura(activeCulture+" ("+a.safra+")", false, a.cultura)}
+                        style={{textAlign:"left",padding:"10px 14px",background:"var(--t-bg-fff3e0, #fff3e0)",border:"1px solid var(--t-bd-ffcc80, #ffcc80)",borderRadius:8,cursor:"pointer"}}>
+                        <div style={{fontWeight:700,fontSize:14,color:"var(--t-fg-e65100, #e65100)"}}>🗂️ {activeCulture} — Safra {a.safra}</div>
+                        <div style={{fontSize:12,color:"var(--t-fg-888888, #888)"}}>{a.n} produtos · sem preços de compra</div>
+                      </button>
+                    ))}
+                  </div>
+                </>);
+              })()}
               <div style={{fontSize:11,fontWeight:700,color:"var(--t-fg-888888, #888)",textTransform:"uppercase",letterSpacing:0.5,marginBottom:6}}>De outra cultura do app</div>
               {(data[activeCulture]?.categories||[]).reduce((s,c)=>s+(c.products||[]).length,0)>0 && (
                 <label data-importar-substituir style={{display:"flex",alignItems:"flex-start",gap:8,padding:"8px 10px",background:importCultSubstituir?"var(--t-bg-fff3e0, #fff3e0)":"var(--t-bg-f7f7f7, #f7f7f7)",borderRadius:6,marginBottom:8,cursor:"pointer"}}>
