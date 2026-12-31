@@ -337,7 +337,7 @@ function revendasDoFornecedor(str) {
 // Carimbo da versão publicada. Aparece ao lado do nome do app, pequeno. Serve pra saber, olhando
 // a tela, se o navegador já pegou a versão nova — sem isso qualquer "não mudou nada aqui" vira
 // adivinhação entre bug de verdade e página velha em cache. Atualizar a cada publicação.
-const VERSAO_APP = "31/12 · 1";
+const VERSAO_APP = "31/12 · 2";
 // O acento pode vir de dois jeitos: "é" numa letra só, ou "e" + acento separado (comum em texto
 // colado de PDF ou do celular). Na tela são idênticos, mas sem o normalize("NFD") o segundo
 // jeito não era reconhecido e o mesmo produto aparecia duas vezes ("Sulfato de Magnésio").
@@ -5451,6 +5451,25 @@ function App() {
   // Lê a planilha de produtos e monta a prévia: cada linha vira {cultura, categoria, produto...},
   // com o motivo quando a linha não pode entrar (cultura ou categoria que não existem aqui, ou
   // produto que já está lançado naquela categoria).
+  // Categorias que a cultura deveria ter: as dela + as das outras culturas da safra, na ordem da
+  // cultura mais completa. Cultura nova (ex.: Sorgo criado vazio pelo Plano) não tem nenhuma, e
+  // sem isso a planilha não achava onde encaixar os produtos.
+  function categoriasDaSafra(cultura) {
+    const proprias = ((data[cultura]?.categories)||[]).map(c=>c.name);
+    const ref = Object.values(data).map(c=>(c&&c.categories||[]).map(x=>x.name))
+      .sort((a,b)=>b.length-a.length)[0] || [];
+    const todas = [...proprias];
+    // Cada categoria que falta entra logo depois da que vem antes dela na cultura de onde veio
+    // (ex.: "TS" depois de "Sementes"), e não no fim da lista.
+    [ref, ...Object.values(data).map(c=>(c&&c.categories||[]).map(x=>x.name))].forEach(lista => {
+      lista.forEach((n, i) => {
+        if (!n || todas.includes(n)) return;
+        const antes = lista.slice(0, i).reverse().find(x => todas.includes(x));
+        todas.splice(antes ? todas.indexOf(antes)+1 : 0, 0, n);
+      });
+    });
+    return todas;
+  }
   async function lerPlanilhaProgramacao(file) {
     try {
       const rows = await readSpreadsheetRows(file);
@@ -5463,7 +5482,7 @@ function App() {
           ? (culturasApp.find(c => normalizarNome(c) === normalizarNome(culturaTxt))
              || culturasApp.find(c => normalizarNome(culturaTxt).startsWith(normalizarNome(c))))
           : activeCulture;
-        const categorias = cultura ? (data[cultura].categories||[]).map(c=>c.name) : [];
+        const categorias = cultura ? categoriasDaSafra(cultura) : [];
         const categoria = cultura ? casarCategoriaProg(m.categoria, categorias) : null;
         const jaTem = cultura && categoria && ((data[cultura].categories.find(c=>c.name===categoria)?.products)||[])
           .some(p => chaveProduto(p.produto) === chaveProduto(produto));
@@ -5511,6 +5530,16 @@ function App() {
       });
     }
     let add = 0;
+    // Cultura sem categorias (ou faltando alguma): cria as mesmas das outras culturas da safra,
+    // na mesma ordem, antes de colocar os produtos.
+    [...new Set(escolhidas.map(l=>l.cultura))].forEach(cult => {
+      if (!nd[cult]) return;
+      if (!Array.isArray(nd[cult].categories)) nd[cult].categories = [];
+      const precisa = escolhidas.some(l => l.cultura===cult && !nd[cult].categories.find(c=>c.name===l.categoria));
+      if (!precisa) return;
+      const existentes = nd[cult].categories.map(c=>c.name);
+      categoriasDaSafra(cult).forEach(n => { if (!existentes.includes(n)) nd[cult].categories.push({ name:n, products:[] }); });
+    });
     escolhidas.forEach(l => {
       const cat = (nd[l.cultura]?.categories||[]).find(c => c.name === l.categoria);
       if (!cat) return;
