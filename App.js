@@ -337,7 +337,7 @@ function revendasDoFornecedor(str) {
 // Carimbo da versão publicada. Aparece ao lado do nome do app, pequeno. Serve pra saber, olhando
 // a tela, se o navegador já pegou a versão nova — sem isso qualquer "não mudou nada aqui" vira
 // adivinhação entre bug de verdade e página velha em cache. Atualizar a cada publicação.
-const VERSAO_APP = "31/12 · 4";
+const VERSAO_APP = "31/12 · 5";
 // O acento pode vir de dois jeitos: "é" numa letra só, ou "e" + acento separado (comum em texto
 // colado de PDF ou do celular). Na tela são idênticos, mas sem o normalize("NFD") o segundo
 // jeito não era reconhecido e o mesmo produto aparecia duas vezes ("Sulfato de Magnésio").
@@ -5014,6 +5014,17 @@ function App() {
   const setData = isVerao ? setDataVerao : setDataInverno;
   const activeCulture = isVerao ? activeCultureVerao : activeCultureInverno;
   const setActiveCulture = isVerao ? setActiveCultureVerao : setActiveCultureInverno;
+  // A cultura aberta precisa existir: o padrão é "Soja"/"Milho", e se essa cultura foi removida a
+  // tela mostrava uma cultura fantasma vazia (parecia que o Milho apagado "voltava"). Cai na
+  // primeira cultura ativa que existe (ou na primeira de todas).
+  useEffect(() => {
+    [[dataVerao, activeCultureVerao, setActiveCultureVerao], [dataInverno, activeCultureInverno, setActiveCultureInverno]].forEach(([dados, atual, setAtual]) => {
+      if (!dados || dados[atual]) return;
+      const nomes = Object.keys(dados);
+      const prox = nomes.find(n => dados[n] && dados[n].ativo !== false) || nomes[0];
+      if (prox && prox !== atual) setAtual(prox);
+    });
+  }, [dataVerao, dataInverno, activeCultureVerao, activeCultureInverno]);
   const cultureColors = isVerao ? CULTURE_COLORS_VERAO : CULTURE_COLORS_INVERNO;
   const culture = data[activeCulture] || { area:0, ativo:true, op_costs:{}, categories:[] };
   const colorsBase = cultureColors[activeCulture] || { bg:"#37474f", light:"#f5f5f5", accent:"#546e7a", badge:"#78909c" };
