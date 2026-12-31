@@ -337,7 +337,7 @@ function revendasDoFornecedor(str) {
 // Carimbo da versão publicada. Aparece ao lado do nome do app, pequeno. Serve pra saber, olhando
 // a tela, se o navegador já pegou a versão nova — sem isso qualquer "não mudou nada aqui" vira
 // adivinhação entre bug de verdade e página velha em cache. Atualizar a cada publicação.
-const VERSAO_APP = "31/12 · 3";
+const VERSAO_APP = "31/12 · 4";
 // O acento pode vir de dois jeitos: "é" numa letra só, ou "e" + acento separado (comum em texto
 // colado de PDF ou do celular). Na tela são idênticos, mas sem o normalize("NFD") o segundo
 // jeito não era reconhecido e o mesmo produto aparecia duas vezes ("Sulfato de Magnésio").
@@ -662,6 +662,26 @@ function areasPorCulturaDoPlano(planRows) {
   (planRows||[]).forEach(r => { const a = Number(r && r.area)||0; if (a > 0 && r.cultura) m[r.cultura] = (m[r.cultura]||0) + a; });
   Object.keys(m).forEach(k => { m[k] = Math.round(m[k]*100)/100; });
   return m;
+}
+// Área que o Dashboard/Resumo mostra: a do Plano de Campo quando a cultura tem lote lá; cultura que
+// já esteve no Plano e ficou sem lote = 0; cultura que nunca foi pro Plano = a digitada na Programação.
+// A Programação NÃO muda sozinha (é dela que sai a lista de compras): lá aparece "Usar área do Plano".
+function areaDoPlanoOuNull(nome, c, areasPlano) {
+  if (areasPlano && areasPlano[nome] > 0) return areasPlano[nome];
+  if (c && (c.noPlano || c.areaDoPlano)) return 0;
+  return null;
+}
+function areaResumoCultura(nome, c, areasPlano) {
+  const a = areaDoPlanoOuNull(nome, c, areasPlano);
+  return a != null ? a : (Number(c && c.area) || 0);
+}
+// Muda a área da cultura e a dos produtos que seguiam a área dela (produto ajustado à mão fica).
+function culturaComAreaGC(c, nova) {
+  const antiga = Number(c.area)||0;
+  return { ...c, area: nova, categories: (c.categories||[]).map(cat => ({ ...cat, products: (cat.products||[]).map(p => {
+    const seguia = p.area==null || p.area==="" || Math.abs((Number(p.area)||0) - antiga) < 0.001;
+    return seguia ? { ...p, area: nova } : p;
+  }) })) };
 }
 function calcProdTotal(p, cat, culture) {
   const preco = precoEfetivo(p);
@@ -3905,40 +3925,24 @@ function App() {
   // ── Planejamento de Campo ──
   const [planVerao, setPlanVerao]         = useState(() => loadLS(KEY_PLANEJAMENTO+"_verao", PLAN_VERAO_INICIAL));
   const [planSafrinha, setPlanSafrinha]   = useState(() => loadLS(KEY_PLANEJAMENTO+"_safrinha", PLAN_SAFRINHA_INICIAL));
-  // Área da cultura na Programação segue o Plano de Campo na hora (soma dos lotes dela): trocar um
-  // lote de milho pra sorgo tira a área do milho e põe no sorgo. Com o Plano da temporada vazio,
-  // vale a área digitada. Só mexe em cultura que já existe na Programação; produto ajustado à mão
-  // pra outra área (diferente da área da cultura) fica como está.
+  // O Plano de Campo alimenta o Dashboard e os Resumos (areaResumoCultura), mas NÃO muda a área da
+  // Programação: a lista de compras só é feita com as áreas fechadas, e um ajuste no Plano depois
+  // não pode mexer nas quantidades sem você ver (na Programação aparece "Usar área do Plano").
+  // Aqui só: cultura com lote no Plano fica ativa (criada vazia se não existir) e marcada "noPlano".
   const areasPlanoVerao = useMemo(() => areasPorCulturaDoPlano(planVerao), [planVerao]);
   const areasPlanoInverno = useMemo(() => areasPorCulturaDoPlano(planSafrinha), [planSafrinha]);
   useEffect(() => {
     [[areasPlanoVerao, dataVerao, setDataVerao], [areasPlanoInverno, dataInverno, setDataInverno]].forEach(([areas, dados, setDados]) => {
       if (!dados) return;
-      // Os dois jeitos de trabalhar valem: cultura COM lote no Plano = soma dos lotes (marcada
-      // areaDoPlano); cultura SEM lote = vale a área digitada na Programação; cultura cuja área
-      // vinha do Plano e ficou sem lote (lote trocado de cultura) vai a 0. Área digitada à mão nunca
-      // é zerada por aqui. Cultura com lote no Plano entra ativa (criada vazia se não existir).
-      const faltam = Object.keys(areas).filter(nome => areas[nome] > 0 && (!dados[nome] || dados[nome].ativo === false));
-      const mudam = Object.keys(dados).filter(nome => dados[nome] && (
-        areas[nome] > 0 ? (Math.abs((Number(dados[nome].area)||0) - areas[nome]) > 0.001 || !dados[nome].areaDoPlano)
-                        : (dados[nome].areaDoPlano && (Number(dados[nome].area)||0) !== 0)));
-      if (!mudam.length && !faltam.length) return;
+      const marcar = Object.keys(areas).filter(nome => areas[nome] > 0 && (!dados[nome] || dados[nome].ativo === false || !dados[nome].noPlano));
+      if (!marcar.length) return;
       setDados(d => {
         const nd = { ...d };
-        faltam.forEach(nome => {
-          if (nd[nome]) { nd[nome] = { ...nd[nome], ativo: true }; return; }
+        marcar.forEach(nome => {
+          if (nd[nome]) { nd[nome] = { ...nd[nome], ativo: true, noPlano: true }; return; }
           const modelo = Object.values(nd).find(c => c && Array.isArray(c.categories)) || { categories: [] };
-          nd[nome] = { area: 0, ativo: true, op_costs: Object.fromEntries(Object.keys(modelo.op_costs||{}).map(k => [k, 0])),
+          nd[nome] = { area: 0, ativo: true, noPlano: true, op_costs: Object.fromEntries(Object.keys(modelo.op_costs||{}).map(k => [k, 0])),
             categories: (modelo.categories||[]).map(cat => ({ name: cat.name, products: [] })) };
-          if (!mudam.includes(nome)) mudam.push(nome);
-        });
-        mudam.forEach(nome => {
-          const c = nd[nome]; if (!c) return;
-          const antiga = Number(c.area)||0, nova = areas[nome]||0;
-          nd[nome] = { ...c, area: nova, areaDoPlano: nova > 0, categories: (c.categories||[]).map(cat => ({ ...cat, products: (cat.products||[]).map(p => {
-            const seguia = p.area==null || p.area==="" || Math.abs((Number(p.area)||0) - antiga) < 0.001;
-            return seguia ? { ...p, area: nova } : p;
-          }) })) };
         });
         return nd;
       });
@@ -4219,7 +4223,7 @@ function App() {
     const plantado = r => { const d = parseDataBR(r && r.dataPlantio); return !!d && d <= hoje; };
     const areaTotal = [...(planVerao || []), ...(planSafrinha || [])].filter(r => r && plantado(r)).reduce((s, r) => s + num(r.area), 0);
     const insumosTotal = temporadas.reduce((s, [, cs]) => s + cs.reduce((a, c) => a + num(c.insumos), 0), 0);
-    const custoTotal = temporadas.reduce((s, [, cs]) => s + cs.reduce((a, c) => a + num(c.total) * num(c.area), 0), 0);
+    const custoTotal = temporadas.reduce((s, [, cs]) => s + cs.reduce((a, c) => a + num(c.total) * num(c.areaProg), 0), 0);
 
     const compras = comprasRecords.filter(r => r && r.safra === safraAtiva);
     const totalCompras = compras.reduce((s, r) => s + num(r.valorTotal), 0);
@@ -4310,10 +4314,10 @@ function App() {
       secao("Áreas e custos por cultura", "Da Programação: insumos comprados + custo operacional por hectare.");
       temporadas.forEach(([nome, cs]) => {
         subtitulo(`Safra ${nome}`);
-        const area = cs.reduce((a, c) => a + num(c.area), 0), ins = cs.reduce((a, c) => a + num(c.insumos), 0);
-        const custo = cs.reduce((a, c) => a + num(c.total) * num(c.area), 0);
+        const area = cs.reduce((a, c) => a + num(c.areaProg), 0), ins = cs.reduce((a, c) => a + num(c.insumos), 0);
+        const custo = cs.reduce((a, c) => a + num(c.total) * num(c.areaProg), 0);
         tabela(["Cultura","Área (ha)","Insumos","Insumos/ha","Operacional/ha","Custo/ha","Custo total"],
-          cs.map(c => [c.name, fmtN(c.area,1), fmt(c.insumos), num(c.area) > 0 ? fmt(c.insumos / c.area) : "-", fmt(c.opTotal), fmt(c.total), fmt(num(c.total) * num(c.area))]),
+          cs.map(c => [c.name, fmtN(c.areaProg,1), fmt(c.insumos), num(c.areaProg) > 0 ? fmt(c.insumos / c.areaProg) : "-", fmt(c.opTotal), fmt(c.total), fmt(num(c.total) * num(c.areaProg))]),
           ["Total", fmtN(area,1), fmt(ins), area > 0 ? fmt(ins/area) : "-", "", area > 0 ? fmt(custo/area) : "-", fmt(custo)],
           { 1:R, 2:R, 3:R, 4:R, 5:R, 6:R });
         // Por categoria, separado POR CULTURA: R$/ha sobre a área daquela cultura e % dos insumos dela.
@@ -4322,7 +4326,7 @@ function App() {
           (c.cats || []).forEach(k => { porCat[k.name] = (porCat[k.name] || 0) + num(k.total); });
           const cats = Object.entries(porCat).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
           if (!cats.length) return;
-          const insC = cats.reduce((s2, [, v]) => s2 + v, 0), areaC = num(c.area);
+          const insC = cats.reduce((s2, [, v]) => s2 + v, 0), areaC = num(c.areaProg);
           tabela([`Categoria — ${c.name}`,"Total","R$/ha","% dos insumos"],
             cats.map(([k, v]) => [k, fmt(v), areaC > 0 ? fmt(v/areaC) : "-", pct(v, insC)]),
             ["Total", fmt(insC), areaC > 0 ? fmt(insC/areaC) : "-", "100%"], { 1:R, 2:R, 3:R });
@@ -4455,7 +4459,7 @@ function App() {
           scHa ? fmt(custoHa / scHa) : "-",
           preco != null ? fmt(preco) : "-",
           preco ? fmtN(custoHa / preco,1) : "-",
-          scHa && preco ? fmt((scHa * preco - custoHa) * num(c.area)) : "-"]);
+          scHa && preco ? fmt((scHa * preco - custoHa) * num(c.areaProg)) : "-"]);
       });
     });
     if (linhasCusto.length) {
@@ -4492,7 +4496,7 @@ function App() {
 
     // 5.3 Vendas × produção
     const culturasArea = {};
-    temporadas.forEach(([, cs]) => cs.forEach(c => { const k = chaveCult(c.name); culturasArea[k] = culturasArea[k] || { nome:c.name, a:0 }; culturasArea[k].a += num(c.area); }));
+    temporadas.forEach(([, cs]) => cs.forEach(c => { const k = chaveCult(c.name); culturasArea[k] = culturasArea[k] || { nome:c.name, a:0 }; culturasArea[k].a += num(c.areaProg); }));
     const colhTudo = colhidoPor(null);
     const linhasVend = Object.entries(culturasArea).map(([k, g]) => {
       const pm = precoMedio[k], ch = colhTudo[k];
@@ -5672,7 +5676,6 @@ function App() {
       const nd=JSON.parse(JSON.stringify(d));
       const cultura = nd[activeCulture];
       cultura.area = novaArea;
-      cultura.areaDoPlano = false; // digitada à mão: o Plano não zera
       // Editar a área total no cabeçalho força a mesma área em TODOS os produtos de TODAS as
       // categorias (Adubação, Sementes, TS, Kit Sulco, Herbicidas, Foliares, Fungicidas,
       // Inseticidas, Óleos/Adjuvantes...) — mesmo os que já estavam com uma área diferente
@@ -6319,8 +6322,8 @@ function App() {
   const opTotal = Object.values(culture.op_costs||{}).reduce((a,b)=>a+b,0);
   const totalHa = culture.area>0 ? insumoTotal/culture.area + opTotal : 0;
 
-  const summaryVerao  = useMemo(()=>Object.entries(dataVerao).map(([name,c])=>{ const t=calcCultureTotals(c); return {name,area:c.area,ativo:c.ativo,...t,cats:(c.categories||[]).map(cat=>({name:cat.name,total:(cat.products||[]).reduce((s,p)=>s+calcProdTotal(p,cat,c),0)}))}; }),[dataVerao]);
-  const summaryInverno = useMemo(()=>Object.entries(dataInverno).map(([name,c])=>{ const t=calcCultureTotals(c); return {name,area:c.area,ativo:c.ativo,...t,cats:(c.categories||[]).map(cat=>({name:cat.name,total:(cat.products||[]).reduce((s,p)=>s+calcProdTotal(p,cat,c),0)}))}; }),[dataInverno]);
+  const summaryVerao  = useMemo(()=>Object.entries(dataVerao).map(([name,c])=>{ const t=calcCultureTotals(c); return {name,area:areaResumoCultura(name,c,areasPlanoVerao),areaProg:Number(c.area)||0,ativo:c.ativo,...t,cats:(c.categories||[]).map(cat=>({name:cat.name,total:(cat.products||[]).reduce((s,p)=>s+calcProdTotal(p,cat,c),0)}))}; }),[dataVerao, areasPlanoVerao]);
+  const summaryInverno = useMemo(()=>Object.entries(dataInverno).map(([name,c])=>{ const t=calcCultureTotals(c); return {name,area:areaResumoCultura(name,c,areasPlanoInverno),areaProg:Number(c.area)||0,ativo:c.ativo,...t,cats:(c.categories||[]).map(cat=>({name:cat.name,total:(cat.products||[]).reduce((s,p)=>s+calcProdTotal(p,cat,c),0)}))}; }),[dataInverno, areasPlanoInverno]);
 
   // ── Colheita: totais derivados ──
   const colheitaTotais = useMemo(() => {
@@ -7607,8 +7610,8 @@ function App() {
             <div style={{padding:"16px"}}>
               <div style={{...EYEBROW,marginBottom:12,marginTop:10}}>Área plantada por cultura</div>
               <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(280px,1fr))",gap:14,marginBottom:22}}>
-                {[{titulo:"Verão", culturas:culturasVerao, total:totalVerao, cores:CULTURE_COLORS_VERAO, swatch:"#1a5c2e"},
-                  {titulo:"Inverno", culturas:culturasInverno, total:totalInverno, cores:CULTURE_COLORS_INVERNO, swatch:"#9c6b1f"}].map(s=>(
+                {[{titulo:"Verão", culturas:culturasVerao.filter(c=>c.area>0), total:totalVerao, cores:CULTURE_COLORS_VERAO, swatch:"#1a5c2e"},
+                  {titulo:"Inverno", culturas:culturasInverno.filter(c=>c.area>0), total:totalInverno, cores:CULTURE_COLORS_INVERNO, swatch:"#9c6b1f"}].map(s=>(
                   <div key={s.titulo} style={{...CARD,padding:"18px 20px 6px"}}>
                     <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:14}}>
                       <div style={{display:"flex",alignItems:"center",gap:8,fontSize:14,fontWeight:600,color:"var(--t-fg-12180f, #12180f)"}}>
@@ -7616,7 +7619,7 @@ function App() {
                       </div>
                       <div style={{fontSize:12,color:"var(--t-fg-57654a, #57654a)"}}>total <b className="dash-num" style={{color:"var(--t-fg-12180f, #12180f)",fontWeight:600}}>{fmtN(s.total,1)} ha</b></div>
                     </div>
-                    {s.culturas.length===0 && <div style={{fontSize:12,color:"var(--t-fg-bbbbbb, #bbb)",paddingBottom:14}}>Nenhuma cultura ativa.</div>}
+                    {s.culturas.length===0 && <div style={{fontSize:12,color:"var(--t-fg-bbbbbb, #bbb)",paddingBottom:14}}>Nenhuma cultura com área.</div>}
                     {s.culturas.length>0 && (
                       <div style={{height:10,borderRadius:5,overflow:"hidden",display:"flex",background:"var(--t-bg-eef0e6, #eef0e6)",marginBottom:4}}>
                         {s.culturas.map(c=>{
@@ -7701,15 +7704,24 @@ function App() {
             </div>
             <div style={{borderLeft:"1px solid var(--t-bd-eeeeee, #eee)",paddingLeft:16}}>
               <div style={{fontSize:11,color:"var(--t-fg-888888, #888)"}}>Área total</div>
-              {((isVerao ? areasPlanoVerao : areasPlanoInverno)[activeCulture]||0) > 0
-                ? <div title="Soma dos lotes desta cultura no Plano de Campo — muda sozinha quando o Plano muda" style={{fontSize:18,fontWeight:700,color:colors.bgTxt}}>{fmtN(culture.area)} ha<div style={{fontSize:10,fontWeight:600,color:"var(--t-fg-888888, #888)"}}>do Plano de Campo</div></div>
-                : editingArea
+              {editingArea
                 ? <input autoFocus type="number" defaultValue={culture.area} step="0.5"
                     style={{fontSize:17,fontWeight:700,color:colors.bgTxt,border:"2px solid "+colors.badge,borderRadius:4,width:90,padding:"2px 6px"}}
                     onBlur={e=>{updateArea(e.target.value);setEditingArea(false);}}
                     onKeyDown={e=>{if(e.key==="Enter")e.target.blur();}}/>
                 : <div style={{fontSize:18,fontWeight:700,color:colors.bgTxt,cursor:"pointer"}} onClick={()=>setEditingArea(true)}>{fmtN(culture.area)} ha ✏</div>
               }
+              {(() => {
+                const ap = areaDoPlanoOuNull(activeCulture, culture, isVerao ? areasPlanoVerao : areasPlanoInverno);
+                if (ap == null || Math.abs(ap - (Number(culture.area)||0)) < 0.05) return null;
+                return (
+                  <div style={{marginTop:4,padding:"4px 8px",background:"#fff8e1",border:"1px solid #f0c36d",borderRadius:7,fontSize:11,color:"#8a6410"}}>
+                    ⚠ Plano de Campo: <b>{fmtN(ap)} ha</b>{" "}
+                    <button onClick={()=>{ if (!window.confirm(`Trocar a área de ${activeCulture} de ${fmtN(culture.area)} ha para ${fmtN(ap)} ha (Plano de Campo)?\n\nAs quantidades dos produtos acompanham (menos os que você ajustou pra outra área).`)) return; setData(d => ({ ...d, [activeCulture]: culturaComAreaGC(d[activeCulture], ap) })); }}
+                      style={{marginLeft:4,padding:"2px 8px",background:"#f0c36d",border:"none",borderRadius:6,color:"#3a2a00",fontSize:11,fontWeight:700,cursor:"pointer"}}>Usar área do Plano</button>
+                  </div>
+                );
+              })()}
             </div>
             <div style={{borderLeft:"1px solid var(--t-bd-eeeeee, #eee)",paddingLeft:16}}>
               <div style={{fontSize:11,color:"var(--t-fg-888888, #888)"}}>Kg semente/ha</div>
@@ -8048,6 +8060,7 @@ function App() {
 
         const totalRef = summary.filter(c=>c.ativo).reduce((s,c)=>s+c.insumos,0);
         const totalArea = summary.filter(c=>c.ativo).reduce((s,c)=>s+c.area,0);
+        const totalAreaProg = summary.filter(c=>c.ativo).reduce((s,c)=>s+c.areaProg,0);
 
         return (
           <div style={{padding:"16px"}}>
@@ -8062,10 +8075,10 @@ function App() {
               </div>
               <div style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:10,padding:"16px",boxShadow:"0 1px 4px rgba(0,0,0,0.08)"}}>
                 <div style={{fontSize:11,color:"var(--t-fg-888888, #888)"}}>Média/ha</div>
-                <div style={{fontSize:22,fontWeight:800,color:"var(--t-fg-1a3a1a, #1a3a1a)"}}>{totalArea>0?fmt(totalRef/totalArea):"-"}</div>
+                <div style={{fontSize:22,fontWeight:800,color:"var(--t-fg-1a3a1a, #1a3a1a)"}}>{totalAreaProg>0?fmt(totalRef/totalAreaProg):"-"}</div>
               </div>
             </div>
-            {summary.filter(c=>c.ativo).map(c=>(
+            {summary.filter(c=>c.ativo && c.area>0).map(c=>(
               <div key={c.name} style={{background:"var(--t-bg-ffffff, #fff)",borderRadius:12,overflow:"hidden",boxShadow:"0 2px 8px rgba(0,0,0,0.08)",marginBottom:14}}>
                 <div style={{background:cColors[c.name]?.bg||"#333",color:"#fff",padding:"12px 18px",display:"flex",justifyContent:"space-between",alignItems:"center"}}>
                   <div style={{fontWeight:800,fontSize:16}}>{c.name} — {fmtN(c.area)} ha</div>
@@ -8076,7 +8089,7 @@ function App() {
                     <div key={cat.name} style={{background:"var(--t-bg-f8f9fa, #f8f9fa)",borderRadius:8,padding:"9px 12px"}}>
                       <div style={{fontSize:10,color:"var(--t-fg-888888, #888)",marginBottom:3}}>{cat.name}</div>
                       <div style={{fontSize:14,fontWeight:700,color:cColors[c.name]?.bg||"var(--t-fg-333333, #333)"}}>{fmt(cat.total)}</div>
-                      <div style={{fontSize:10,color:"var(--t-fg-aaaaaa, #aaa)"}}>{c.area>0?fmt(cat.total/c.area):"-"}/ha</div>
+                      <div style={{fontSize:10,color:"var(--t-fg-aaaaaa, #aaa)"}}>{c.areaProg>0?fmt(cat.total/c.areaProg):"-"}/ha</div>
                     </div>
                   ))}
                 </div>
