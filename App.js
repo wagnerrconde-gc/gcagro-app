@@ -337,7 +337,7 @@ function revendasDoFornecedor(str) {
 // Carimbo da versão publicada. Aparece ao lado do nome do app, pequeno. Serve pra saber, olhando
 // a tela, se o navegador já pegou a versão nova — sem isso qualquer "não mudou nada aqui" vira
 // adivinhação entre bug de verdade e página velha em cache. Atualizar a cada publicação.
-const VERSAO_APP = "31/12 · 2";
+const VERSAO_APP = "31/12 · 3";
 // O acento pode vir de dois jeitos: "é" numa letra só, ou "e" + acento separado (comum em texto
 // colado de PDF ou do celular). Na tela são idênticos, mas sem o normalize("NFD") o segundo
 // jeito não era reconhecido e o mesmo produto aparecia duas vezes ("Sulfato de Magnésio").
@@ -5233,6 +5233,7 @@ function App() {
       const nd = JSON.parse(JSON.stringify(d));
       const origem = outraSafra ? origemCopia : d[origemNome];
       const alvo = nd[activeCulture];
+      if (!Array.isArray(alvo.categories)) alvo.categories = [];
       if (substituir) (alvo.categories||[]).forEach(c=>{ c.products = []; });
       // Cultura destino ainda sem área (ex.: Milho Semente nasce com 0 ha): mantém a área do
       // produto de origem, senão tudo entraria com quantidade zero.
@@ -5484,7 +5485,7 @@ function App() {
           : activeCulture;
         const categorias = cultura ? categoriasDaSafra(cultura) : [];
         const categoria = cultura ? casarCategoriaProg(m.categoria, categorias) : null;
-        const jaTem = cultura && categoria && ((data[cultura].categories.find(c=>c.name===categoria)?.products)||[])
+        const jaTem = cultura && categoria && (((data[cultura].categories||[]).find(c=>c.name===categoria)?.products)||[])
           .some(p => chaveProduto(p.produto) === chaveProduto(produto));
         const motivo = !cultura ? `cultura "${culturaTxt}" não existe aqui`
           : !categoria ? `categoria "${String(m.categoria||"").trim()||"(vazia)"}" não reconhecida`
@@ -5657,6 +5658,7 @@ function App() {
   function addCategoria(nome) {
     if (!nome.trim()) return;
     setData(d=>{ const nd=JSON.parse(JSON.stringify(d));
+      if (!Array.isArray(nd[activeCulture].categories)) nd[activeCulture].categories = [];
       if (!nd[activeCulture].categories.find(c=>c.name===nome))
         nd[activeCulture].categories.push({name:nome,products:[]});
       return nd; });
