@@ -337,7 +337,7 @@ function revendasDoFornecedor(str) {
 // Carimbo da versão publicada. Aparece ao lado do nome do app, pequeno. Serve pra saber, olhando
 // a tela, se o navegador já pegou a versão nova — sem isso qualquer "não mudou nada aqui" vira
 // adivinhação entre bug de verdade e página velha em cache. Atualizar a cada publicação.
-const VERSAO_APP = "31/12 · 6";
+const VERSAO_APP = "02/01 · 1";
 // O acento pode vir de dois jeitos: "é" numa letra só, ou "e" + acento separado (comum em texto
 // colado de PDF ou do celular). Na tela são idênticos, mas sem o normalize("NFD") o segundo
 // jeito não era reconhecido e o mesmo produto aparecia duas vezes ("Sulfato de Magnésio").
@@ -3950,10 +3950,17 @@ function App() {
   // Aqui só: cultura com lote no Plano fica ativa (criada vazia se não existir) e marcada "noPlano".
   const areasPlanoVerao = useMemo(() => areasPorCulturaDoPlano(planVerao), [planVerao]);
   const areasPlanoInverno = useMemo(() => areasPorCulturaDoPlano(planSafrinha), [planSafrinha]);
+  // Só age quando o Plano MUDA nesta sessão (um lote passa a ser daquela cultura). Antes agia a
+  // cada abertura: cultura apagada (ou desativada) que ainda tinha lote no Plano voltava sozinha.
+  const areasPlanoAntes = useRef({ verao: null, inverno: null });
   useEffect(() => {
-    [[areasPlanoVerao, dataVerao, setDataVerao], [areasPlanoInverno, dataInverno, setDataInverno]].forEach(([areas, dados, setDados]) => {
+    [[areasPlanoVerao, dataVerao, setDataVerao, "verao"], [areasPlanoInverno, dataInverno, setDataInverno, "inverno"]].forEach(([areas, dados, setDados, temp]) => {
       if (!dados) return;
-      const marcar = Object.keys(areas).filter(nome => areas[nome] > 0 && (!dados[nome] || dados[nome].ativo === false || !dados[nome].noPlano));
+      const antes = areasPlanoAntes.current[temp];
+      areasPlanoAntes.current[temp] = areas;
+      if (antes == null) return;   // abertura do app: não recria nem reativa nada
+      const marcar = Object.keys(areas).filter(nome => areas[nome] > 0 && Math.abs(areas[nome] - (antes[nome]||0)) > 0.001
+        && (!dados[nome] || dados[nome].ativo === false || !dados[nome].noPlano));
       if (!marcar.length) return;
       setDados(d => {
         const nd = { ...d };
@@ -5506,6 +5513,51 @@ function App() {
   // Lê a planilha de produtos e monta a prévia: cada linha vira {cultura, categoria, produto...},
   // com o motivo quando a linha não pode entrar (cultura ou categoria que não existem aqui, ou
   // produto que já está lançado naquela categoria).
+  // Preço de referência pra produto que está sem: 1) preço médio pago em Compras (safra ativa; se
+  // não tiver, a mais recente que tiver o produto), 2) preço de compra do mesmo produto em outra
+  // cultura, 3) preço de referência do mesmo produto em outra cultura. Casa pelo nome do produto.
+  function tabelaPrecoRef() {
+    const compras = new Map();   // chave -> { safra -> {pago, qtd} }
+    (comprasRecords||[]).forEach(r => {
+      if (!r || !r.produto || !(r.quantidade > 0) || !(r.valorTotal > 0)) return;
+      const k = chaveProduto(r.produto); if (!k) return;
+      if (!compras.has(k)) compras.set(k, {});
+      const g = compras.get(k); const sf = r.safra || "";
+      g[sf] = g[sf] || { pago:0, qtd:0 }; g[sf].pago += r.valorTotal; g[sf].qtd += r.quantidade;
+    });
+    const ordemSafras = [safraAtiva, ...[...(safrasArquivadas||[])].reverse().map(a=>a&&a.nome)].filter(Boolean);
+    const doProg = new Map(), refProg = new Map();
+    [dataVerao, dataInverno].forEach(d => Object.values(d||{}).forEach(c => ((c&&c.categories)||[]).forEach(cat => ((cat&&cat.products)||[]).forEach(p => {
+      const k = chaveProduto(p && p.produto); if (!k) return;
+      if (p.preco_compra > 0 && !doProg.has(k)) doProg.set(k, p.preco_compra);
+      if (p.preco_unit > 0 && !refProg.has(k)) refProg.set(k, p.preco_unit);
+    }))));
+    return nome => {
+      const k = chaveProduto(nome); if (!k) return 0;
+      const g = compras.get(k);
+      if (g) {
+        const sf = ordemSafras.find(x => g[x] && g[x].qtd > 0) || Object.keys(g).find(x => g[x].qtd > 0);
+        if (sf != null && g[sf]) return Math.round(g[sf].pago / g[sf].qtd * 100) / 100;
+      }
+      return doProg.get(k) || refProg.get(k) || 0;
+    };
+  }
+  // Preenche só quem está sem preço de referência, na cultura aberta. Nunca troca preço já digitado.
+  function preencherPrecoRef() {
+    const preco = tabelaPrecoRef();
+    const alvo = data[activeCulture]; if (!alvo) return;
+    let n = 0, semAchar = 0;
+    const nova = { ...alvo, categories: (alvo.categories||[]).map(cat => ({ ...cat, products: (cat.products||[]).map(p => {
+      if (!p || p.preco_unit > 0 || !p.produto) return p;
+      const v = preco(p.produto);
+      if (!(v > 0)) { semAchar++; return p; }
+      n++; return { ...p, preco_unit: v };
+    }) })) };
+    if (n) { salvarSnapshot(`Preencher preço ref. (${activeCulture})`, fatiaProgAtual()); setData(d => ({ ...d, [activeCulture]: nova })); }
+    window.alert(n ? `Preço de referência preenchido em ${n} produto(s) de ${activeCulture}.` + (semAchar ? `\n${semAchar} produto(s) ficaram sem: não achei esse nome em Compras nem em outra cultura.` : "")
+                   : (semAchar ? `Não achei preço pra nenhum dos ${semAchar} produto(s) sem preço (nome não aparece em Compras nem em outra cultura).` : "Todos os produtos já têm preço de referência."));
+  }
+  const semPrecoRef = useMemo(() => ((data[activeCulture]?.categories)||[]).reduce((s,cat)=>s+((cat&&cat.products)||[]).filter(p=>p&&p.produto&&!(p.preco_unit>0)).length,0), [data, activeCulture]);
   // Categorias que a cultura deveria ter: as dela + as das outras culturas da safra, na ordem da
   // cultura mais completa. Cultura nova (ex.: Sorgo criado vazio pelo Plano) não tem nenhuma, e
   // sem isso a planilha não achava onde encaixar os produtos.
@@ -5595,9 +5647,11 @@ function App() {
       const existentes = nd[cult].categories.map(c=>c.name);
       categoriasDaSafra(cult).forEach(n => { if (!existentes.includes(n)) nd[cult].categories.push({ name:n, products:[] }); });
     });
+    const precoRef = tabelaPrecoRef();
     escolhidas.forEach(l => {
       const cat = (nd[l.cultura]?.categories||[]).find(c => c.name === l.categoria);
       if (!cat) return;
+      if (!(l.preco > 0)) l = { ...l, preco: precoRef(l.produto) };   // sem preço na planilha: busca em Compras/outras culturas
       const isSem = l.categoria === "Sementes";
       cat.products.push({
         produto:l.produto, ingrediente_ativo:l.ingrediente_ativo, dose:l.dose, area:l.area,
@@ -7789,6 +7843,10 @@ function App() {
             <div style={{marginLeft:"auto",display:"flex",gap:8}}>
               <button onClick={preencherIngredientesAtivos} title="Preenche o Ingrediente Ativo dos produtos que estão sem, consultando o catálogo do Agrofit e o estoque. Só preenche quando tem certeza do nome; não mexe no que já está preenchido."
                 style={{padding:"6px 12px",background:"var(--t-bg-e0f2f1, #e0f2f1)",border:"none",borderRadius:6,color:"var(--t-fg-00695c, #00695c)",fontSize:11,cursor:"pointer"}}>🧪 Preencher I.A.</button>
+              {semPrecoRef>0 && (
+                <button data-preencher-preco onClick={preencherPrecoRef} title="Preenche o preço de referência dos produtos que estão sem, pelo preço médio pago em Compras (ou pelo preço do mesmo produto em outra cultura). Não troca preço já preenchido."
+                  style={{padding:"6px 12px",background:"var(--t-bg-fff3e0, #fff3e0)",border:"none",borderRadius:6,color:"var(--t-fg-e65100, #e65100)",fontSize:11,cursor:"pointer"}}>💲 Preencher preço ref. ({semPrecoRef})</button>
+              )}
               {iaAutomaticos>0 && (
                 <button onClick={()=>limparIAAutomaticos(false)} title="Apaga só os ingredientes ativos que o botão preencheu. O que você digitou ou corrigiu à mão fica."
                   style={{padding:"6px 12px",background:"var(--t-bg-fff3e0, #fff3e0)",border:"none",borderRadius:6,color:"var(--t-fg-e65100, #e65100)",fontSize:11,cursor:"pointer"}}>↩ Limpar I.A. automáticos ({iaAutomaticos})</button>
